@@ -1,0 +1,27 @@
+# 依赖
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 构建产物
+web/dist/
+server/dist/
+
+# 环境变量
+.env
+.env.*
+!.env.example
+
+# 本地数据
+server/prisma/dev.db
+server/prisma/dev.db-journal
+server/prisma/dev.db-wal
+server/prisma/dev.db-shm
+server/uploads/
+
+# 系统与编辑器文件
+.DS_Store
+*.log
+.screenshots/

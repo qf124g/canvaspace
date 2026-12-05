@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime     @default(now())
+  sessions     Session[]
+  canvases     Canvas[]
+  attachments  Attachment[]
+  usages       Usage[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Canvas {
+  id         String   @id @default(cuid())
+  userId     String
+  title      String   @default("新画布")
+  // 开启分享后生成，用于未登录只读访问
+  shareToken String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nodes      Node[]
+  usages     Usage[]
+
+  @@index([userId, updatedAt])
+}
+
+model Node {
+  id           String        @id @default(cuid())
+  canvasId     String
+  parentId     String?
+  role         String
+  content      String        @default("")
+  status       String        @default("DONE")
+  model        String?
+  error        String?
+  positionX    Float?
+  positionY    Float?
+  // 该助手节点的输出需要人工审批通过后才算完成
+  requireApproval Boolean    @default(false)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  canvas       Canvas        @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  parent       Node?         @relation("NodeTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children     Node[]        @relation("NodeTree")
+  attachments  Attachment[]
+  contextRefs  NodeContext[] @relation("NodeRefs")
+  referencedBy NodeContext[] @relation("ReferencedBy")
+  usage        Usage?
+  trace        GenerationTrace?
+  approval     Approval?
+
+  @@index([canvasId])
+  @@index([parentId])
+}
+
+model NodeContext {
+  nodeId    String
+  refNodeId String
+  node      Node   @relation("NodeRefs", fields: [nodeId], references: [id], onDelete: Cascade)
+  refNode   Node   @relation("ReferencedBy", fields: [refNodeId], references: [id], onDelete: Cascade)
+
+  @@id([nodeId, refNodeId])
+}
+
+model Attachment {
+  id            String   @id @default(cuid())
+  userId        String
+  nodeId        String?
+  filename      String
+  mimeType      String
+  size          Int
+  storageKey    String
+  extractedText String?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node          Node?    @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([nodeId])
+}
+
+model Usage {
+  id               String   @id @default(cuid())
+  userId           String
+  canvasId         String
+  // 每个助手节点只保留一条最新用量，重新生成时覆盖
+  nodeId           String   @unique
+  model            String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canvas           Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  node             Node     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([canvasId])
+}
+
+// 每次助手节点生成的执行链路记录，重新生成时覆盖
+model GenerationTrace {
+  id               String    @id @default(cuid())
+  nodeId           String    @unique
+  userId           String
+  canvasId         String
+  model            String
+  status           String    @default("RUNNING")
+  promptTokens     Int       @default(0)
+  completionTokens Int       @default(0)
+  // 上下文节点 id 的 JSON 数组
+  contextNodeIds   String?
+  referenceCount   Int       @default(0)
+  contextBuiltAt   DateTime?
+  requestStartedAt DateTime?
+  firstTokenAt     DateTime?
+  completedAt      DateTime?
+  error            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  node             Node      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([canvasId])
+}
+
+// 助手节点的人工审批记录，每个节点一条
+model Approval {
+  id        String    @id @default(cuid())
+  nodeId    String    @unique
+  status    String    @default("PENDING")
+  comment   String?
+  decidedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  node      Node      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
