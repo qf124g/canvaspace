@@ -1,8 +1,22 @@
-# CanvasSpace
+# Canvaspace
 
-CanvasSpace 是一个把对话组织成「可回溯画布」的 AI 工作台：每次提问都会在画布上生成一个节点，可以基于任意节点继续追问、分叉出不同方案，也可以让多个模型同时回答同一个问题并排对比。
+Canvaspace 是一个把对话组织成「可回溯画布」的 AI 工作台：每次提问都会在画布上生成一个节点，可以基于任意节点继续追问、分叉出不同方案，也可以让多个模型同时回答同一个问题并排对比。
 
-仓库地址：https://github.com/qf124g/canvaspace
+仓库地址：<https://github.com/qf124g/canvaspace>
+
+## 界面预览
+
+| 画布总览                                    | 画布细节                                           |
+| --------------------------------------- | ---------------------------------------------- |
+| ![画布总览](docs/screenshots/02-canvas.png) | ![画布细节](docs/screenshots/03-canvas-detail.png) |
+
+| 首页与输入区                              | 多模型对比                                     |
+| ----------------------------------- | ----------------------------------------- |
+| ![首页](docs/screenshots/01-home.png) | ![多模型对比](docs/screenshots/04-compare.png) |
+
+| 用量统计                                   | 只读分享页                                  |
+| -------------------------------------- | -------------------------------------- |
+| ![用量统计](docs/screenshots/05-usage.png) | ![只读分享](docs/screenshots/06-share.png) |
 
 ## 功能
 
@@ -30,11 +44,11 @@ flowchart LR
 
 三层职责：
 
-| 层 | 目录 | 职责 | 技术栈 |
-| --- | --- | --- | --- |
-| 前端 | `web/` | 画布渲染、节点交互、SSE 接收与增量合并、分享页 | React 18、Vite 4、TypeScript、React Flow（`@xyflow/react`）、Zustand、Ant Design |
-| 后端 | `server/` | 认证、会话、画布与节点、附件存储、生成调度与并发排队、用量统计 | Node 20、Fastify 4、Prisma 5、SQLite |
-| 模型网关 | `llm/` | 模型列表、消息组装、流式生成 | Python、FastAPI、OpenAI SDK |
+| 层    | 目录        | 职责                              | 技术栈                                                                       |
+| ---- | --------- | ------------------------------- | ------------------------------------------------------------------------- |
+| 前端   | `web/`    | 画布渲染、节点交互、SSE 接收与增量合并、分享页       | React 18、Vite 4、TypeScript、React Flow（`@xyflow/react`）、Zustand、Ant Design |
+| 后端   | `server/` | 认证、会话、画布与节点、附件存储、生成调度与并发排队、用量统计 | Node 20、Fastify 4、Prisma 5、SQLite                                         |
+| 模型网关 | `llm/`    | 模型列表、消息组装、流式生成                  | Python、FastAPI、OpenAI SDK                                                 |
 
 生成调度、流式推送与排队都在 `server/src/services/stream.ts` 中完成；前端布局算法在 `web/src/components/canvas/layout.ts`。
 
@@ -95,15 +109,15 @@ LLM_MOCK=1 uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 模型网关配置（`llm/.env`）：
 
-| 变量 | 说明 | 默认值 |
-| --- | --- | --- |
-| `LLM_BASE_URL` | OpenAI 兼容服务的 Base URL | `https://api.deepseek.com/v1` |
-| `LLM_API_KEY` | 模型服务密钥 | 空 |
-| `LLM_MODELS` | 固定模型列表，逗号分隔；留空则请求上游 `/models` 动态获取 | 空 |
-| `MODELS_CACHE_TTL` | 模型列表缓存秒数 | `300` |
-| `LLM_MOCK` | 为 `1` 时返回固定示例内容 | `0` |
-| `MAX_CONTEXT_CHARS` | 上下文最大字符数，超出时丢弃最老的历史 | `24000` |
-| `SYSTEM_PROMPT` | 系统提示词（可选） | 内置默认值 |
+| 变量                  | 说明                                 | 默认值                           |
+| ------------------- | ---------------------------------- | ----------------------------- |
+| `LLM_BASE_URL`      | OpenAI 兼容服务的 Base URL              | `https://api.deepseek.com/v1` |
+| `LLM_API_KEY`       | 模型服务密钥                             | 空                             |
+| `LLM_MODELS`        | 固定模型列表，逗号分隔；留空则请求上游 `/models` 动态获取 | 空                             |
+| `MODELS_CACHE_TTL`  | 模型列表缓存秒数                           | `300`                         |
+| `LLM_MOCK`          | 为 `1` 时返回固定示例内容                    | `0`                           |
+| `MAX_CONTEXT_CHARS` | 上下文最大字符数，超出时丢弃最老的历史                | `24000`                       |
+| `SYSTEM_PROMPT`     | 系统提示词（可选）                          | 内置默认值                         |
 
 ### 2. 启动后端（3011）
 
@@ -117,16 +131,16 @@ npm run dev
 
 后端配置（`server/.env`）：
 
-| 变量 | 说明 | 默认值 |
-| --- | --- | --- |
-| `DATABASE_URL` | SQLite 连接串 | `file:./dev.db` |
-| `PORT` | 服务端口，需与前端代理一致 | `3011` |
-| `COOKIE_NAME` | 会话 Cookie 名称 | `sid` |
-| `LLM_SERVICE_URL` | 模型网关地址 | `http://127.0.0.1:8000` |
-| `UPLOAD_DIR` | 附件存储目录，相对启动目录 | `./uploads` |
-| `GENERATION_TIMEOUT_MS` | 单次生成超时时间 | `300000` |
-| `GENERATION_MAX_CONCURRENCY` | 每个用户同时生成上限 | `2` |
-| `GENERATION_GLOBAL_MAX_CONCURRENCY` | 全进程同时生成上限 | `8` |
+| 变量                                  | 说明            | 默认值                     |
+| ----------------------------------- | ------------- | ----------------------- |
+| `DATABASE_URL`                      | SQLite 连接串    | `file:./dev.db`         |
+| `PORT`                              | 服务端口，需与前端代理一致 | `3011`                  |
+| `COOKIE_NAME`                       | 会话 Cookie 名称  | `sid`                   |
+| `LLM_SERVICE_URL`                   | 模型网关地址        | `http://127.0.0.1:8000` |
+| `UPLOAD_DIR`                        | 附件存储目录，相对启动目录 | `./uploads`             |
+| `GENERATION_TIMEOUT_MS`             | 单次生成超时时间      | `300000`                |
+| `GENERATION_MAX_CONCURRENCY`        | 每个用户同时生成上限    | `2`                     |
+| `GENERATION_GLOBAL_MAX_CONCURRENCY` | 全进程同时生成上限     | `8`                     |
 
 ### 3. 启动前端（5173）
 
@@ -136,40 +150,40 @@ npm install
 npm run dev
 ```
 
-打开 http://127.0.0.1:5173 ，注册账号后即可创建画布。
+打开 <http://127.0.0.1:5173> ，注册账号后即可创建画布。
 
 ## 常用脚本
 
-| 目录 | 命令 | 说明 |
-| --- | --- | --- |
-| `web` | `npm run dev` | 开发服务器（5173，代理到 3011） |
-| `web` | `npm run build` | 类型检查并构建 |
-| `web` | `npm test` | 运行 Vitest 用例 |
-| `server` | `npm run dev` | 以 ts-node 启动开发服务 |
-| `server` | `npm run build` / `npm start` | 编译并运行 |
-| `server` | `npm run prisma:push` | 同步 Prisma schema 到 SQLite |
-| `server` | `npm test` | 运行 Vitest 用例 |
-| `llm` | `uvicorn app.main:app --port 8000` | 启动模型网关 |
+| 目录       | 命令                                 | 说明                        |
+| -------- | ---------------------------------- | ------------------------- |
+| `web`    | `npm run dev`                      | 开发服务器（5173，代理到 3011）      |
+| `web`    | `npm run build`                    | 类型检查并构建                   |
+| `web`    | `npm test`                         | 运行 Vitest 用例              |
+| `server` | `npm run dev`                      | 以 ts-node 启动开发服务          |
+| `server` | `npm run build` / `npm start`      | 编译并运行                     |
+| `server` | `npm run prisma:push`              | 同步 Prisma schema 到 SQLite |
+| `server` | `npm test`                         | 运行 Vitest 用例              |
+| `llm`    | `uvicorn app.main:app --port 8000` | 启动模型网关                    |
 
 ## 主要接口
 
 除注册、登录、分享页外，接口都需要登录态 Cookie。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| POST | `/api/auth/register`、`/api/auth/login` | 注册、登录 |
-| GET | `/api/canvases` | 画布列表 |
-| POST | `/api/canvases` | 新建画布 |
-| GET | `/api/canvases/:id` | 画布与节点详情 |
-| POST | `/api/canvases/:id/turns` | 发送一轮消息，创建用户节点与若干助手节点 |
-| GET | `/api/nodes/:id/stream` | SSE 订阅生成过程 |
-| POST | `/api/nodes/:id/stop`、`/regenerate` | 停止、重新生成 |
-| POST | `/api/nodes/:id/approval` | 审批助手节点结果 |
-| GET | `/api/nodes/:id/trace` | 生成链路详情 |
-| POST | `/api/uploads` | 上传附件 |
-| GET | `/api/models` | 可用模型列表 |
-| GET | `/api/usage/summary` | 用量汇总 |
-| GET | `/api/share/:token` | 只读分享数据 |
+| 方法   | 路径                                     | 说明                   |
+| ---- | -------------------------------------- | -------------------- |
+| POST | `/api/auth/register`、`/api/auth/login` | 注册、登录                |
+| GET  | `/api/canvases`                        | 画布列表                 |
+| POST | `/api/canvases`                        | 新建画布                 |
+| GET  | `/api/canvases/:id`                    | 画布与节点详情              |
+| POST | `/api/canvases/:id/turns`              | 发送一轮消息，创建用户节点与若干助手节点 |
+| GET  | `/api/nodes/:id/stream`                | SSE 订阅生成过程           |
+| POST | `/api/nodes/:id/stop`、`/regenerate`    | 停止、重新生成              |
+| POST | `/api/nodes/:id/approval`              | 审批助手节点结果             |
+| GET  | `/api/nodes/:id/trace`                 | 生成链路详情               |
+| POST | `/api/uploads`                         | 上传附件                 |
+| GET  | `/api/models`                          | 可用模型列表               |
+| GET  | `/api/usage/summary`                   | 用量汇总                 |
+| GET  | `/api/share/:token`                    | 只读分享数据               |
 
 ## 部署说明
 
