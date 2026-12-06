@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Alert, Descriptions, Drawer, Empty, Spin, Tag, Timeline } from 'antd';
-import { api } from '../../api/client';
+import { api, errorMessage } from '../../api/client';
+import { hasMessage, t } from '../../locales';
+import { formatClock } from '../../utils/datetime';
 import type {
   ApprovalStatus,
   NodeTraceDetail,
@@ -13,28 +15,27 @@ interface TraceDrawerProps {
   onClose: () => void;
 }
 
-const TRACE_STATUS: Record<TraceStatus, { text: string; color: string }> = {
-  RUNNING: { text: '进行中', color: 'processing' },
-  SUCCESS: { text: '成功', color: 'success' },
-  CANCELLED: { text: '已停止', color: 'default' },
-  ERROR: { text: '失败', color: 'error' },
+const TRACE_STATUS_COLOR: Record<TraceStatus, string> = {
+  RUNNING: 'processing',
+  SUCCESS: 'success',
+  CANCELLED: 'default',
+  ERROR: 'error',
 };
 
-const APPROVAL_STATUS: Record<ApprovalStatus, { text: string; color: string }> = {
-  PENDING: { text: '待审批', color: 'warning' },
-  APPROVED: { text: '已通过', color: 'success' },
-  REJECTED: { text: '已驳回', color: 'error' },
+const APPROVAL_STATUS_COLOR: Record<ApprovalStatus, string> = {
+  PENDING: 'warning',
+  APPROVED: 'success',
+  REJECTED: 'error',
 };
 
-// 时间只展示到秒，方便对照各阶段
+// 状态文案走 locale，未知状态原样展示
+function statusLabel(prefix: 'trace.status' | 'trace.approval', value: string) {
+  const key = `${prefix}.${value}`;
+  return hasMessage(key) ? t(key) : value;
+}
+
 function formatTime(value: string | null) {
-  if (!value) return '-';
-  return new Intl.DateTimeFormat('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(new Date(value));
+  return formatClock(value) ?? t('common.empty');
 }
 
 function diffMs(from: string | null, to: string | null) {
@@ -43,7 +44,7 @@ function diffMs(from: string | null, to: string | null) {
 }
 
 function formatDuration(ms: number | null) {
-  if (ms === null) return '-';
+  if (ms === null) return t('common.empty');
   if (ms < 1000) return `${ms} ms`;
   return `${(ms / 1000).toFixed(2)} s`;
 }
@@ -65,7 +66,7 @@ export default function TraceDrawer({ nodeId, open, onClose }: TraceDrawerProps)
         if (!cancelled) setDetail(data);
       })
       .catch((reason) => {
-        if (!cancelled) setError((reason as Error).message);
+        if (!cancelled) setError(errorMessage(reason));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -78,15 +79,15 @@ export default function TraceDrawer({ nodeId, open, onClose }: TraceDrawerProps)
 
   const trace = detail?.trace ?? null;
   const approval = detail?.approval ?? null;
-  const status = trace ? TRACE_STATUS[trace.status] : null;
+  const statusColor = trace ? TRACE_STATUS_COLOR[trace.status] : undefined;
   const totalMs = trace ? diffMs(trace.contextBuiltAt, trace.completedAt) : null;
 
   const timelineItems = trace
     ? [
-        { key: 'context', label: '上下文组装完成', time: trace.contextBuiltAt },
-        { key: 'request', label: '发起模型请求', time: trace.requestStartedAt },
-        { key: 'first', label: '收到首个 token', time: trace.firstTokenAt },
-        { key: 'done', label: '生成结束', time: trace.completedAt },
+        { key: 'context', label: t('trace.step.context'), time: trace.contextBuiltAt },
+        { key: 'request', label: t('trace.step.request'), time: trace.requestStartedAt },
+        { key: 'first', label: t('trace.step.firstToken'), time: trace.firstTokenAt },
+        { key: 'done', label: t('trace.step.done'), time: trace.completedAt },
       ].map((step) => ({
         key: step.key,
         color:
@@ -96,7 +97,10 @@ export default function TraceDrawer({ nodeId, open, onClose }: TraceDrawerProps)
             <span className="trace-step-label">{step.label}</span>
             <span className="trace-step-time">
               {formatTime(step.time)}
-              {step.time && ` · 累计 ${formatDuration(diffMs(trace.contextBuiltAt, step.time))}`}
+              {step.time &&
+                t('trace.stepElapsed', {
+                  duration: formatDuration(diffMs(trace.contextBuiltAt, step.time)),
+                })}
             </span>
           </div>
         ),
@@ -104,7 +108,7 @@ export default function TraceDrawer({ nodeId, open, onClose }: TraceDrawerProps)
     : [];
 
   return (
-    <Drawer title="执行详情" width={440} open={open} onClose={onClose} destroyOnClose>
+    <Drawer title={t('trace.title')} width={440} open={open} onClose={onClose} destroyOnClose>
       {loading ? (
         <div className="trace-loading">
           <Spin />
@@ -112,39 +116,57 @@ export default function TraceDrawer({ nodeId, open, onClose }: TraceDrawerProps)
       ) : error ? (
         <Alert type="error" showIcon message={error} />
       ) : !trace ? (
-        <Empty description="暂无执行记录" />
+        <Empty description={t('trace.empty')} />
       ) : (
         <div className="trace-body">
           <Descriptions column={1} size="small" bordered>
-            <Descriptions.Item label="状态">
-              <Tag color={status?.color}>{status?.text}</Tag>
+            <Descriptions.Item label={t('trace.field.status')}>
+              <Tag color={statusColor}>
+                {statusLabel('trace.status', trace.status)}
+              </Tag>
             </Descriptions.Item>
-            <Descriptions.Item label="模型">{trace.model || '-'}</Descriptions.Item>
-            <Descriptions.Item label="上下文节点">{trace.contextNodeIds.length} 个</Descriptions.Item>
-            <Descriptions.Item label="引用节点">{trace.referenceCount} 个</Descriptions.Item>
-            <Descriptions.Item label="输入 token">{trace.promptTokens}</Descriptions.Item>
-            <Descriptions.Item label="输出 token">{trace.completionTokens}</Descriptions.Item>
-            <Descriptions.Item label="总耗时">{formatDuration(totalMs)}</Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.model')}>
+              {trace.model || t('common.empty')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.contextNodes')}>
+              {t('trace.nodeCount', { count: trace.contextNodeIds.length })}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.referenceNodes')}>
+              {t('trace.nodeCount', { count: trace.referenceCount })}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.promptTokens')}>
+              {trace.promptTokens}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.completionTokens')}>
+              {trace.completionTokens}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('trace.field.duration')}>
+              {formatDuration(totalMs)}
+            </Descriptions.Item>
           </Descriptions>
 
           {trace.error && (
             <Alert className="trace-error" type="error" showIcon message={trace.error} />
           )}
 
-          <div className="trace-section-title">执行时间线</div>
+          <div className="trace-section-title">{t('trace.timelineTitle')}</div>
           <Timeline className="trace-timeline" items={timelineItems} />
 
           {approval && (
             <>
-              <div className="trace-section-title">人工审批</div>
+              <div className="trace-section-title">{t('trace.approvalTitle')}</div>
               <Descriptions column={1} size="small" bordered>
-                <Descriptions.Item label="审批状态">
-                  <Tag color={APPROVAL_STATUS[approval.status as ApprovalStatus].color}>
-                    {APPROVAL_STATUS[approval.status as ApprovalStatus].text}
+                <Descriptions.Item label={t('trace.field.approvalStatus')}>
+                  <Tag color={APPROVAL_STATUS_COLOR[approval.status as ApprovalStatus]}>
+                    {statusLabel('trace.approval', approval.status)}
                   </Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label="审批意见">{approval.comment || '-'}</Descriptions.Item>
-                <Descriptions.Item label="决策时间">{formatTime(approval.decidedAt)}</Descriptions.Item>
+                <Descriptions.Item label={t('trace.field.approvalComment')}>
+                  {approval.comment || t('common.empty')}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('trace.field.approvalDecidedAt')}>
+                  {formatTime(approval.decidedAt)}
+                </Descriptions.Item>
               </Descriptions>
             </>
           )}

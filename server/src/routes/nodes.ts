@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { authGuard } from '../auth';
 import { prisma } from '../prisma';
 import { joinStream, leaveStream, resetStream, stopStream, type Subscriber } from '../services/stream';
+import { msg, sendError } from '../messages';
 
 export async function nodeRoutes(app: FastifyInstance) {
   // SSE 流式输出
@@ -12,10 +13,10 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
     if (node.role !== 'ASSISTANT') {
-      return reply.code(400).send({ message: '只有助手节点可以生成' });
+      return sendError(reply, 400, 'NODE_STREAM_FORBIDDEN');
     }
 
     // 交给原生 res 写 SSE，避免 Fastify 序列化
@@ -57,7 +58,7 @@ export async function nodeRoutes(app: FastifyInstance) {
     try {
       await joinStream(id, subscriber);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '生成失败';
+      const message = error instanceof Error ? error.message : msg('GENERATE_FAILED');
       subscriber.send('error', { code: 'STREAM_FAILED', message });
       subscriber.close();
     }
@@ -71,10 +72,10 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
     if (node.role !== 'ASSISTANT') {
-      return reply.code(400).send({ message: '只有助手节点可以重新生成' });
+      return sendError(reply, 400, 'NODE_REGENERATE_FORBIDDEN');
     }
 
     resetStream(id);
@@ -93,13 +94,13 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
     if (node.role !== 'ASSISTANT') {
-      return reply.code(400).send({ message: '只有助手节点可以停止生成' });
+      return sendError(reply, 400, 'NODE_STOP_FORBIDDEN');
     }
     if (!(await stopStream(id))) {
-      return reply.code(400).send({ message: '该节点没有正在进行的生成' });
+      return sendError(reply, 400, 'NODE_NO_ACTIVE_GENERATION');
     }
     return { ok: true };
   });
@@ -109,7 +110,7 @@ export async function nodeRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as { decision?: string; comment?: string };
     if (body.decision !== 'approve' && body.decision !== 'reject') {
-      return reply.code(400).send({ message: '审批决定无效' });
+      return sendError(reply, 400, 'APPROVAL_DECISION_INVALID');
     }
 
     const node = await prisma.node.findUnique({
@@ -117,10 +118,10 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
     if (node.status !== 'WAITING_APPROVAL') {
-      return reply.code(400).send({ message: '该节点不在待审批状态' });
+      return sendError(reply, 400, 'APPROVAL_NOT_PENDING');
     }
 
     const approved = body.decision === 'approve';
@@ -160,7 +161,7 @@ export async function nodeRoutes(app: FastifyInstance) {
       },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
 
     const trace = node.trace
@@ -182,11 +183,11 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
     // 根节点是画布的起点，删除后整张画布无法继续使用
     if (!node.parentId) {
-      return reply.code(400).send({ message: '根节点不能删除' });
+      return sendError(reply, 400, 'NODE_ROOT_UNDELETABLE');
     }
 
     const canvasNodes = await prisma.node.findMany({
@@ -223,7 +224,7 @@ export async function nodeRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as { x?: number; y?: number };
     if (typeof body.x !== 'number' || typeof body.y !== 'number') {
-      return reply.code(400).send({ message: '坐标无效' });
+      return sendError(reply, 400, 'NODE_POSITION_INVALID');
     }
 
     const node = await prisma.node.findUnique({
@@ -231,7 +232,7 @@ export async function nodeRoutes(app: FastifyInstance) {
       include: { canvas: { select: { userId: true } } },
     });
     if (!node || node.canvas.userId !== req.userId) {
-      return reply.code(404).send({ message: '节点不存在' });
+      return sendError(reply, 404, 'NODE_NOT_FOUND');
     }
 
     await prisma.node.update({

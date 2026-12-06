@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { FileOutlined, PictureOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Input, Modal, Select, Tooltip, Upload, message } from 'antd';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
+import { t } from '../locales';
 import type { ModelOption } from '../api/types';
 
 export interface ComposerPayload {
@@ -71,7 +72,7 @@ export default function Composer({
       setAttachments((prev) => [...prev, result]);
       options.onSuccess?.(result);
     } catch (error) {
-      message.error((error as Error).message);
+      message.error(errorMessage(error));
       options.onError?.(error);
     } finally {
       setUploadingType(null);
@@ -84,7 +85,7 @@ export default function Composer({
     if (!prompt && attachments.length === 0) return;
     const targetModel = comparing ? compareModels[0] : model;
     if (!targetModel) {
-      message.warning('请选择模型');
+      message.warning(t('composer.modelRequired'));
       return;
     }
     setSubmitting(true);
@@ -99,7 +100,7 @@ export default function Composer({
       setText('');
       setAttachments([]);
     } catch (error) {
-      message.error((error as Error).message);
+      message.error(errorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +114,7 @@ export default function Composer({
 
   const confirmCompare = () => {
     if (compareDraft.length < 2 || compareDraft.length > 4) {
-      message.warning('请选择 2-4 个模型');
+      message.warning(t('composer.compareCountInvalid'));
       return;
     }
     setCompareModels(compareDraft);
@@ -139,7 +140,7 @@ export default function Composer({
         <div className="composer-references">
           {references.map((item) => (
             <span key={item.id} className="reference-chip" title={item.label}>
-              引用 · {item.label}
+              {t('composer.referenceChip', { label: item.label })}
               {onRemoveReference && (
                 <button type="button" onClick={() => onRemoveReference(item.id)}>
                   ×
@@ -179,7 +180,7 @@ export default function Composer({
 
       <div className="composer-actions">
         <div className="composer-left">
-          <Tooltip title="选择文件">
+          <Tooltip title={t('composer.pickFile')}>
             <Upload
               showUploadList={false}
               customRequest={(options) => uploadFile('file', options)}
@@ -191,11 +192,11 @@ export default function Composer({
                 icon={<FileOutlined />}
                 loading={uploadingType === 'file'}
                 disabled={disabled || uploading}
-                aria-label="选择文件"
+                aria-label={t('composer.pickFile')}
               />
             </Upload>
           </Tooltip>
-          <Tooltip title="选择图片">
+          <Tooltip title={t('composer.pickImage')}>
             <Upload
               showUploadList={false}
               customRequest={(options) => uploadFile('image', options)}
@@ -208,13 +209,13 @@ export default function Composer({
                 icon={<PictureOutlined />}
                 loading={uploadingType === 'image'}
                 disabled={disabled || uploading}
-                aria-label="选择图片"
+                aria-label={t('composer.pickImage')}
               />
             </Upload>
           </Tooltip>
           {comparing ? (
             <span className="compare-chip">
-              对比 {compareModels.length} 个模型
+              {t('composer.compareChip', { count: compareModels.length })}
               <button type="button" onClick={() => setCompareModels([])}>
                 ×
               </button>
@@ -224,7 +225,7 @@ export default function Composer({
               value={model || undefined}
               onChange={setModel}
               options={models.map((item) => ({ value: item.id, label: item.label }))}
-              placeholder="选择模型"
+              placeholder={t('composer.modelPlaceholder')}
               variant="borderless"
               className="composer-model"
               popupMatchSelectWidth={false}
@@ -232,24 +233,24 @@ export default function Composer({
             />
           )}
           <Button type="text" onClick={openCompare} disabled={disabled || models.length < 2}>
-            对比
+            {t('composer.compare')}
           </Button>
         </div>
         <Button type="primary" onClick={submit} loading={submitting} disabled={!canSend}>
-          发送
+          {t('composer.send')}
         </Button>
       </div>
 
       <Modal
-        title="选择对比模型"
+        title={t('composer.compareTitle')}
         open={compareOpen}
         onCancel={() => setCompareOpen(false)}
         onOk={confirmCompare}
-        okText="开始对比"
-        cancelText="取消"
+        okText={t('composer.compareOk')}
+        cancelText={t('common.cancel')}
         okButtonProps={{ disabled: compareDraft.length < 2 || compareDraft.length > 4 }}
       >
-        <p className="compare-tip">同一次输入会分别生成多个助手分支，请选择 2-4 个模型。</p>
+        <p className="compare-tip">{t('composer.compareTip')}</p>
         <Checkbox.Group
           value={compareDraft}
           onChange={(values) => setCompareDraft(values as string[])}

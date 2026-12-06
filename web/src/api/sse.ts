@@ -1,3 +1,4 @@
+import { t } from '../locales';
 import type { NodeStatus } from './types';
 
 export interface StreamHandlers {
@@ -43,7 +44,7 @@ export function streamNode(nodeId: string, handlers: StreamHandlers) {
 
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => null);
-        handlers.onError(data?.message ?? `连接失败（${response.status}）`);
+        handlers.onError(data?.message ?? t('api.streamConnectFailed', { status: response.status }));
         return;
       }
 
@@ -76,7 +77,7 @@ export function streamNode(nodeId: string, handlers: StreamHandlers) {
           } else if (parsed.event === 'cancelled') {
             handlers.onCancelled(String(parsed.data.content ?? ''));
           } else if (parsed.event === 'error') {
-            handlers.onError(String(parsed.data.message ?? '生成失败'));
+            handlers.onError(String(parsed.data.message ?? t('api.GENERATE_FAILED')));
           }
         }
       }

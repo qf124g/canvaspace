@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button, Form, Input, Segmented, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
+import { t } from '../locales';
 import { useAuth, type User } from '../auth';
 
 type Mode = 'login' | 'register';
@@ -28,7 +29,7 @@ export default function Login() {
       setUser(result.user);
       navigate('/', { replace: true });
     } catch (error) {
-      message.error((error as Error).message);
+      message.error(errorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -38,8 +39,8 @@ export default function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <div className="login-logo">Loop Canvas</div>
-          <p className="login-subtitle">把一次对话展开成一张可以生长的画布</p>
+          <div className="login-logo">{t('brand.name')}</div>
+          <p className="login-subtitle">{t('login.subtitle')}</p>
         </div>
 
         <Segmented
@@ -47,42 +48,42 @@ export default function Login() {
           value={mode}
           onChange={(value) => setMode(value as Mode)}
           options={[
-            { label: '登录', value: 'login' },
-            { label: '注册', value: 'register' },
+            { label: t('login.tabLogin'), value: 'login' },
+            { label: t('login.tabRegister'), value: 'register' },
           ]}
         />
 
         <Form<FormValues> layout="vertical" onFinish={onFinish} requiredMark={false} className="login-form">
           {mode === 'register' && (
-            <Form.Item label="昵称" name="name">
-              <Input placeholder="可选" />
+            <Form.Item label={t('login.nameLabel')} name="name">
+              <Input placeholder={t('login.namePlaceholder')} />
             </Form.Item>
           )}
           <Form.Item
-            label="邮箱"
+            label={t('login.emailLabel')}
             name="email"
             rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '邮箱格式不正确' },
+              { required: true, message: t('login.emailRequired') },
+              { type: 'email', message: t('login.emailInvalid') },
             ]}
           >
-            <Input placeholder="you@example.com" autoComplete="email" />
+            <Input placeholder={t('login.emailPlaceholder')} autoComplete="email" />
           </Form.Item>
           <Form.Item
-            label="密码"
+            label={t('login.passwordLabel')}
             name="password"
             rules={[
-              { required: true, message: '请输入密码' },
-              { min: 6, message: '密码至少 6 位' },
+              { required: true, message: t('login.passwordRequired') },
+              { min: 6, message: t('login.passwordMin') },
             ]}
           >
             <Input.Password
-              placeholder="至少 6 位"
+              placeholder={t('login.passwordPlaceholder')}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={loading} className="login-submit">
-            {mode === 'login' ? '登录' : '注册并登录'}
+            {mode === 'login' ? t('login.submit') : t('login.submitRegister')}
           </Button>
         </Form>
       </div>

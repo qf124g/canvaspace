@@ -1,8 +1,16 @@
 import { toPng } from 'html-to-image';
 import type { CanvasNode } from '../api/types';
+import { t } from '../locales';
 import { buildExportJson, buildMarkdown, sanitizeFilename } from './exportFormat';
 
 export type ExportFormat = 'markdown' | 'json' | 'png';
+
+export const EXPORT_FORMATS: ExportFormat[] = ['markdown', 'json', 'png'];
+
+// 导出下拉菜单项，画布页与只读分享页共用
+export function exportMenuItems() {
+  return EXPORT_FORMATS.map((format) => ({ key: format, label: t(`export.${format}`) }));
+}
 
 function triggerDownload(url: string, filename: string) {
   const link = document.createElement('a');
@@ -40,7 +48,7 @@ export async function exportCanvas(
 
   const element = document.querySelector('.react-flow') as HTMLElement | null;
   if (!element) {
-    throw new Error('画布尚未准备好');
+    throw new Error(t('export.canvasNotReady'));
   }
   const dataUrl = await toPng(element, {
     backgroundColor: '#f4f7ff',

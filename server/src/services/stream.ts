@@ -2,6 +2,7 @@ import { fetch } from 'undici';
 import { prisma } from '../prisma';
 import { env } from '../env';
 import { buildGenerationPayload } from './context';
+import { msg } from '../messages';
 
 export type SseSend = (event: string, data: unknown) => void;
 
@@ -253,7 +254,7 @@ export async function joinStream(nodeId: string, subscriber: Subscriber) {
     select: { status: true, content: true, canvas: { select: { userId: true } } },
   });
   if (!node) {
-    subscriber.send('error', { code: 'NOT_FOUND', message: '节点不存在' });
+    subscriber.send('error', { code: 'NOT_FOUND', message: msg('NODE_NOT_FOUND') });
     subscriber.close();
     return;
   }
@@ -383,7 +384,11 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
 
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => '');
-      throw new Error(`模型服务返回 ${res.status}${detail ? '：' + detail.slice(0, 200) : ''}`);
+      throw new Error(
+        detail
+          ? msg('GENERATE_UPSTREAM_FAILED_DETAIL', { status: res.status, detail: detail.slice(0, 200) })
+          : msg('GENERATE_UPSTREAM_FAILED', { status: res.status }),
+      );
     }
 
     const reader = res.body.getReader();
@@ -429,7 +434,7 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
             full = parsed.data.content;
           }
         } else if (parsed.event === 'error') {
-          throw new Error(String(parsed.data.message ?? '生成失败'));
+          throw new Error(String(parsed.data.message ?? msg('GENERATE_FAILED')));
         }
       }
     }
@@ -437,7 +442,7 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
     if (entry.aborted) return;
     // 流刚结束就被停止时，仍按中止收尾，避免覆盖成完成
     if (entry.controller.signal.aborted) {
-      throw new Error('已停止生成');
+      throw new Error(msg('GENERATE_STOPPED'));
     }
 
     // 计算本次用量，供节点状态、用量表与执行链路共用
@@ -513,7 +518,7 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
     if (entry.controller.signal.aborted) {
       entry.status = 'error';
       if (entry.abortReason === 'timeout') {
-        const message = '生成超时，请重试';
+        const message = msg('GENERATE_TIMEOUT');
         await prisma.node
           .update({ where: { id: nodeId }, data: { status: 'ERROR', error: message } })
           .catch(() => undefined);
@@ -538,7 +543,7 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
     }
 
     entry.status = 'error';
-    const message = error instanceof Error ? error.message : '生成失败';
+    const message = error instanceof Error ? error.message : msg('GENERATE_FAILED');
     await prisma.node
       .update({ where: { id: nodeId }, data: { status: 'ERROR', error: message } })
       .catch(() => undefined);

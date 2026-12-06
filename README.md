@@ -52,6 +52,8 @@ flowchart LR
 
 生成调度、流式推送与排队都在 `server/src/services/stream.ts` 中完成；前端布局算法在 `web/src/components/canvas/layout.ts`。
 
+文案全部配置化：前端界面文案集中在 `web/src/locales/zh-CN.ts`，通过 `t('key')` 读取；服务端产出的文案集中在 `server/src/messages.ts`，接口返回稳定的 `code`，前端可以用 `api.<CODE>` 键覆盖为自己的语言，缺失时回退到服务端下发的 `message`。当前只有简体中文一份文案表，新增语言时复制键结构并在 `locales/index.ts` 的 `catalogs`、`antdCatalogs`、`intlLocales` 中登记即可，TypeScript 会校验键是否齐全。
+
 ## 目录结构
 
 ```text
@@ -62,12 +64,14 @@ flowchart LR
 │   │   ├── pages/        # 登录、首页、画布、分享页、用量
 │   │   ├── stores/       # Zustand 状态
 │   │   ├── api/          # HTTP 与 SSE 客户端
-│   │   └── utils/        # 导出等工具
+│   │   ├── locales/      # 文案表与 t()，界面文案统一在此配置
+│   │   └── utils/        # 导出、日期格式化等工具
 │   └── vite.config.ts    # 开发代理：/api、/uploads -> 3011
 ├── server/               # 后端
 │   ├── src/
 │   │   ├── routes/       # 认证、画布、节点、上传、模型、用量
 │   │   ├── services/     # 生成调度、上下文组装、用量
+│   │   ├── messages.ts   # 服务端文案表与错误码
 │   │   └── env.ts        # 服务端配置
 │   ├── prisma/           # schema 与 SQLite 数据库
 │   └── uploads/          # 附件存储（运行时创建）

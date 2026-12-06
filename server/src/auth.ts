@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from './prisma';
 import { env } from './env';
+import { sendError } from './messages';
 
 // 密码统一使用 bcrypt 哈希
 export function hashPassword(password: string) {
@@ -34,7 +35,7 @@ export function setSessionCookie(reply: FastifyReply, token: string, expiresAt: 
 export async function authGuard(req: FastifyRequest, reply: FastifyReply) {
   const token = req.cookies[env.cookieName];
   if (!token) {
-    return reply.code(401).send({ message: '未登录' });
+    return sendError(reply, 401, 'AUTH_UNAUTHORIZED');
   }
   const session = await prisma.session.findUnique({ where: { token } });
   if (!session || session.expiresAt.getTime() < Date.now()) {
@@ -42,7 +43,7 @@ export async function authGuard(req: FastifyRequest, reply: FastifyReply) {
       await prisma.session.delete({ where: { token } }).catch(() => undefined);
     }
     reply.clearCookie(env.cookieName, { path: '/' });
-    return reply.code(401).send({ message: '登录已过期' });
+    return sendError(reply, 401, 'AUTH_SESSION_EXPIRED');
   }
   req.userId = session.userId;
 }

@@ -19,6 +19,7 @@ describe('resolveTargetModels', () => {
   it('对比模型少于 2 个时返回错误', () => {
     expect(resolveTargetModels('model-a', ['model-a', ' '])).toEqual({
       ok: false,
+      code: 'TURN_COMPARE_MODEL_COUNT',
       error: '对比模型数量需为 2-4 个',
     });
   });
@@ -26,6 +27,7 @@ describe('resolveTargetModels', () => {
   it('对比模型超过 4 个时返回错误', () => {
     expect(resolveTargetModels('model-a', ['a', 'b', 'c', 'd', 'e'])).toEqual({
       ok: false,
+      code: 'TURN_COMPARE_MODEL_COUNT',
       error: '对比模型数量需为 2-4 个',
     });
   });
@@ -33,6 +35,7 @@ describe('resolveTargetModels', () => {
   it('没有可用模型时返回错误', () => {
     expect(resolveTargetModels('', [])).toEqual({
       ok: false,
+      code: 'TURN_MODEL_REQUIRED',
       error: '请选择模型',
     });
   });

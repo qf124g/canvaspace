@@ -1,26 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Dropdown, Input, Modal, Spin, message } from 'antd';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
+import { t } from '../locales';
 import { streamNode } from '../api/sse';
 import type { CanvasDetail, CanvasNode, ModelOption } from '../api/types';
 import { useCanvasStore } from '../stores/canvasStore';
 import CanvasBoard from '../components/canvas/CanvasBoard';
 import TraceDrawer from '../components/canvas/TraceDrawer';
 import Composer, { type ComposerPayload } from '../components/Composer';
-import { exportCanvas, type ExportFormat } from '../utils/export';
-
-const EXPORT_ITEMS = [
-  { key: 'markdown', label: 'Markdown' },
-  { key: 'json', label: 'JSON' },
-  { key: 'png', label: 'PNG（当前视图）' },
-];
+import { exportCanvas, exportMenuItems, type ExportFormat } from '../utils/export';
 
 export default function CanvasPage() {
   const { canvasId } = useParams();
   const navigate = useNavigate();
   const [models, setModels] = useState<ModelOption[]>([]);
-  const [title, setTitle] = useState('画布');
+  const [title, setTitle] = useState(t('canvas.defaultTitle'));
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const [loading, setLoading] = useState(true);
@@ -146,7 +141,7 @@ export default function CanvasPage() {
           }
         }
       })
-      .catch((reason) => setError((reason as Error).message))
+      .catch((reason) => setError(errorMessage(reason)))
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -162,7 +157,7 @@ export default function CanvasPage() {
     if (!canvasId) return;
     const parentId = useCanvasStore.getState().selectedId;
     if (!parentId) {
-      message.warning('请先选择一个节点');
+      message.warning(t('canvas.selectNodeFirst'));
       return;
     }
 
@@ -193,7 +188,7 @@ export default function CanvasPage() {
       }
       useCanvasStore.getState().removeNodes(result.deletedIds);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     }
   }, []);
 
@@ -206,7 +201,7 @@ export default function CanvasPage() {
         useCanvasStore.getState().resetNode(nodeId);
         startStream(nodeId);
       } catch (reason) {
-        message.error((reason as Error).message);
+        message.error(errorMessage(reason));
       }
     },
     [startStream],
@@ -217,7 +212,7 @@ export default function CanvasPage() {
     try {
       await api(`/api/nodes/${nodeId}/stop`, { method: 'POST' });
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
       return;
     }
     cleanupRef.current.get(nodeId)?.();
@@ -233,9 +228,9 @@ export default function CanvasPage() {
           body: JSON.stringify({ decision, comment }),
         });
         useCanvasStore.getState().setStatus(nodeId, result.node.status);
-        message.success(decision === 'approve' ? '已通过审批' : '已驳回');
+        message.success(decision === 'approve' ? t('canvas.approved') : t('canvas.rejected'));
       } catch (reason) {
-        message.error((reason as Error).message);
+        message.error(errorMessage(reason));
       }
     },
     [],
@@ -270,7 +265,7 @@ export default function CanvasPage() {
       });
       setShareToken(result.token);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     } finally {
       setSharing(false);
     }
@@ -283,7 +278,7 @@ export default function CanvasPage() {
       await api(`/api/canvases/${canvasId}/share`, { method: 'DELETE' });
       setShareToken(null);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     } finally {
       setSharing(false);
     }
@@ -292,7 +287,7 @@ export default function CanvasPage() {
   const copyShareLink = async () => {
     if (!shareLink) return;
     await navigator.clipboard.writeText(shareLink);
-    message.success('链接已复制');
+    message.success(t('canvas.linkCopied'));
   };
 
   const handleExport = async (format: ExportFormat) => {
@@ -300,7 +295,7 @@ export default function CanvasPage() {
       const state = useCanvasStore.getState();
       await exportCanvas(format, title, state.nodes, state.order);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     }
   };
 
@@ -319,7 +314,7 @@ export default function CanvasPage() {
       });
       setTitle(next);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     } finally {
       setEditingTitle(false);
     }
@@ -338,7 +333,7 @@ export default function CanvasPage() {
       <div className="app-loading">
         <div className="error-box">
           <span>{error}</span>
-          <Button onClick={() => navigate('/')}>返回首页</Button>
+          <Button onClick={() => navigate('/')}>{t('common.backHome')}</Button>
         </div>
       </div>
     );
@@ -349,7 +344,7 @@ export default function CanvasPage() {
     .map((id) => {
       const node = useCanvasStore.getState().nodes[id];
       if (!node) return null;
-      const text = (node.content || '空节点').replace(/\s+/g, ' ').slice(0, 12);
+      const text = (node.content || t('canvas.emptyNode')).replace(/\s+/g, ' ').slice(0, 12);
       return { id, label: text };
     })
     .filter((item): item is { id: string; label: string } => item !== null);
@@ -358,7 +353,7 @@ export default function CanvasPage() {
     <div className="canvas-page">
       <header className="canvas-header">
         <Button type="text" onClick={() => navigate('/')}>
-          返回
+          {t('common.back')}
         </Button>
         {editingTitle ? (
           <Input
@@ -379,7 +374,7 @@ export default function CanvasPage() {
         ) : (
           <div
             className="canvas-title"
-            title="点击编辑标题"
+            title={t('canvas.editTitleHint')}
             onClick={() => {
               setDraftTitle(title);
               setEditingTitle(true);
@@ -389,21 +384,25 @@ export default function CanvasPage() {
           </div>
         )}
         <div className="canvas-hint">
-          {selectedRole ? `已选节点 · ${selectedRole === 'USER' ? '用户' : '助手'}` : '点击节点后可继续对话'}
-          {selectedIds.length > 0 && ` · 已引用 ${selectedIds.length} 个`}
+          {selectedRole
+            ? t('canvas.selectedNode', {
+                role: selectedRole === 'USER' ? t('node.role.user') : t('node.role.assistant'),
+              })
+            : t('canvas.selectHint')}
+          {selectedIds.length > 0 && ` · ${t('canvas.refCount', { count: selectedIds.length })}`}
         </div>
         <div className="canvas-header-actions">
           <Dropdown
             trigger={['click']}
             menu={{
-              items: EXPORT_ITEMS,
+              items: exportMenuItems(),
               onClick: ({ key }) => void handleExport(key as ExportFormat),
             }}
           >
-            <Button type="text">导出</Button>
+            <Button type="text">{t('common.export')}</Button>
           </Dropdown>
           <Button type="text" onClick={() => setShareOpen(true)}>
-            分享
+            {t('canvas.share')}
           </Button>
         </div>
       </header>
@@ -418,35 +417,37 @@ export default function CanvasPage() {
             disabled={!selectedRole}
             references={references}
             onRemoveReference={(id) => useCanvasStore.getState().toggleRef(id)}
-            placeholder={selectedRole ? '基于所选节点继续输入，Cmd/Ctrl + 点击节点可引用' : '请先在画布上选择一个节点'}
+            placeholder={
+              selectedRole ? t('canvas.composerPlaceholder') : t('canvas.composerDisabledPlaceholder')
+            }
           />
         </div>
       </div>
 
       <Modal
-        title="分享画布"
+        title={t('canvas.shareTitle')}
         open={shareOpen}
         onCancel={() => setShareOpen(false)}
         footer={null}
       >
         {shareToken ? (
           <div className="share-body">
-            <p className="share-tip">任何拿到链接的人都可以只读查看这张画布。</p>
+            <p className="share-tip">{t('canvas.shareOnTip')}</p>
             <div className="share-link-row">
               <Input readOnly value={shareLink} onFocus={(event) => event.target.select()} />
               <Button type="primary" onClick={() => void copyShareLink()}>
-                复制链接
+                {t('canvas.copyLink')}
               </Button>
             </div>
             <Button type="text" danger loading={sharing} onClick={() => void disableShare()}>
-              关闭分享
+              {t('canvas.disableShare')}
             </Button>
           </div>
         ) : (
           <div className="share-body">
-            <p className="share-tip">开启后可生成只读链接，无需登录即可查看。</p>
+            <p className="share-tip">{t('canvas.shareOffTip')}</p>
             <Button type="primary" loading={sharing} onClick={() => void enableShare()}>
-              开启分享
+              {t('canvas.enableShare')}
             </Button>
           </div>
         )}

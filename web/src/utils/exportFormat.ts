@@ -1,9 +1,10 @@
 import type { CanvasNode } from '../api/types';
+import { t } from '../locales';
 
 // 去掉文件名中的非法字符
 export function sanitizeFilename(name: string) {
   const cleaned = name.replace(/[\\/:*?"<>|]/g, '_').trim();
-  return cleaned || '画布';
+  return cleaned || t('export.defaultFilename');
 }
 
 // 按 parentId 从根节点深度优先导出，保持画布阅读顺序
@@ -26,11 +27,12 @@ export function buildMarkdown(
     const node = nodes[id];
     if (!node) return;
     const heading = '#'.repeat(Math.min(6, depth + 2));
+    const assistant = t('node.role.assistant');
     const role =
-      node.role === 'USER' ? '用户' : `助手${node.model ? ` · ${node.model}` : ''}`;
-    lines.push(`${heading} ${role}`, '', node.content.trim() || '（空）', '');
+      node.role === 'USER' ? t('node.role.user') : node.model ? `${assistant} · ${node.model}` : assistant;
+    lines.push(`${heading} ${role}`, '', node.content.trim() || t('export.emptyContent'), '');
     if (node.attachments.length > 0) {
-      lines.push('附件：', ...node.attachments.map((item) => `- ${item.filename}`), '');
+      lines.push(t('export.attachments'), ...node.attachments.map((item) => `- ${item.filename}`), '');
     }
     for (const childId of childrenMap.get(id) ?? []) {
       visit(childId, depth + 1);

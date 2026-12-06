@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { t } from '../locales';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -18,7 +19,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
       <div className="code-head">
         <span>{language}</span>
         <button type="button" onClick={copy}>
-          {copied ? '已复制' : '复制'}
+          {copied ? t('common.copied') : t('common.copy')}
         </button>
       </div>
       <SyntaxHighlighter language={language} style={oneLight}>

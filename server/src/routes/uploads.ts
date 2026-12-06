@@ -7,6 +7,7 @@ import { PDFParse } from 'pdf-parse';
 import { authGuard } from '../auth';
 import { env } from '../env';
 import { prisma } from '../prisma';
+import { sendError } from '../messages';
 
 // 可直接抽取文本的文件类型
 const TEXT_EXT = new Set([
@@ -46,7 +47,7 @@ export async function uploadRoutes(app: FastifyInstance) {
   app.post('/api/uploads', { preHandler: authGuard }, async (req, reply) => {
     const data = await req.file();
     if (!data) {
-      return reply.code(400).send({ message: '缺少文件' });
+      return sendError(reply, 400, 'UPLOAD_MISSING_FILE');
     }
 
     const buffer = await data.toBuffer();

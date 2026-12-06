@@ -2,23 +2,32 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Spin, Statistic, Table, message } from 'antd';
 import type { TableProps } from 'antd';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
+import { t } from '../locales';
 import type { UsageSummary } from '../api/types';
 
 type ModelRow = UsageSummary['byModel'][number];
 
-const columns: TableProps<ModelRow>['columns'] = [
-  { title: '模型', dataIndex: 'model', key: 'model' },
-  { title: '请求数', dataIndex: 'requests', key: 'requests', align: 'right' },
-  { title: '输入 token', dataIndex: 'promptTokens', key: 'promptTokens', align: 'right' },
-  { title: '输出 token', dataIndex: 'completionTokens', key: 'completionTokens', align: 'right' },
-  {
-    title: '合计 token',
-    key: 'total',
-    align: 'right',
-    render: (_, row) => row.promptTokens + row.completionTokens,
-  },
-];
+// 列标题走 locale，因此每次渲染时构造
+function buildColumns(): TableProps<ModelRow>['columns'] {
+  return [
+    { title: t('usage.model'), dataIndex: 'model', key: 'model' },
+    { title: t('usage.requests'), dataIndex: 'requests', key: 'requests', align: 'right' },
+    { title: t('usage.promptTokens'), dataIndex: 'promptTokens', key: 'promptTokens', align: 'right' },
+    {
+      title: t('usage.completionTokens'),
+      dataIndex: 'completionTokens',
+      key: 'completionTokens',
+      align: 'right',
+    },
+    {
+      title: t('usage.totalTokens'),
+      key: 'total',
+      align: 'right',
+      render: (_, row) => row.promptTokens + row.completionTokens,
+    },
+  ];
+}
 
 export default function Usage() {
   const navigate = useNavigate();
@@ -31,7 +40,7 @@ export default function Usage() {
       .then((summary) => {
         if (!cancelled) setData(summary);
       })
-      .catch((reason) => message.error((reason as Error).message))
+      .catch((reason) => message.error(errorMessage(reason)))
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -45,16 +54,16 @@ export default function Usage() {
   return (
     <div className="usage-page">
       <header className="home-header">
-        <div className="home-brand">Loop Canvas</div>
+        <div className="home-brand">{t('brand.name')}</div>
         <Button type="text" onClick={() => navigate('/')}>
-          返回首页
+          {t('common.backHome')}
         </Button>
       </header>
 
       <main className="usage-main">
         <div className="usage-head">
-          <h1>用量统计</h1>
-          <p>token 为模型服务按字符估算的数值，仅供参考。</p>
+          <h1>{t('usage.title')}</h1>
+          <p>{t('usage.subtitle')}</p>
         </div>
 
         {loading || !data ? (
@@ -65,24 +74,28 @@ export default function Usage() {
           <>
             <div className="usage-cards">
               <div className="usage-card">
-                <Statistic title="生成请求数" value={data.totals.requests} />
+                <Statistic title={t('usage.totalRequests')} value={data.totals.requests} />
               </div>
               <div className="usage-card">
-                <Statistic title="输入 token" value={data.totals.promptTokens} />
+                <Statistic title={t('usage.promptTokens')} value={data.totals.promptTokens} />
               </div>
               <div className="usage-card">
-                <Statistic title="输出 token" value={data.totals.completionTokens} />
+                <Statistic title={t('usage.completionTokens')} value={data.totals.completionTokens} />
               </div>
             </div>
 
             <section className="usage-section">
-              <h2>最近 14 天请求数</h2>
+              <h2>{t('usage.dailyTitle')}</h2>
               <div className="usage-daily">
                 {data.daily.map((day) => (
                   <div
                     className="usage-day"
                     key={day.date}
-                    title={`${day.date}：${day.requests} 次请求，${day.promptTokens + day.completionTokens} tokens`}
+                    title={t('usage.dayTooltip', {
+                      date: day.date,
+                      requests: day.requests,
+                      tokens: day.promptTokens + day.completionTokens,
+                    })}
                   >
                     <div className="usage-bar-wrap">
                       <div
@@ -97,14 +110,14 @@ export default function Usage() {
             </section>
 
             <section className="usage-section">
-              <h2>按模型统计</h2>
+              <h2>{t('usage.modelTitle')}</h2>
               <Table<ModelRow>
                 rowKey="model"
-                columns={columns}
+                columns={buildColumns()}
                 dataSource={data.byModel}
                 pagination={false}
                 size="middle"
-                locale={{ emptyText: '暂无用量记录' }}
+                locale={{ emptyText: t('usage.empty') }}
               />
             </section>
           </>

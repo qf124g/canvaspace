@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authGuard } from '../auth';
 import { prisma } from '../prisma';
 import { resolveTargetModels } from '../services/turns';
+import { messages, sendError } from '../messages';
 
 interface TurnBody {
   parentId?: string | null;
@@ -45,7 +46,7 @@ export async function canvasRoutes(app: FastifyInstance) {
     const canvas = await prisma.canvas.create({
       data: {
         userId: req.userId as string,
-        title: body.title?.trim() || '新画布',
+        title: body.title?.trim() || messages.CANVAS_DEFAULT_TITLE,
       },
     });
     return { canvas };
@@ -64,7 +65,7 @@ export async function canvasRoutes(app: FastifyInstance) {
       },
     });
     if (!canvas) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
     return {
       canvas: {
@@ -85,7 +86,7 @@ export async function canvasRoutes(app: FastifyInstance) {
       where: { id, userId: req.userId as string },
     });
     if (!canvas) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
     const token = canvas.shareToken ?? randomBytes(16).toString('hex');
     if (!canvas.shareToken) {
@@ -102,7 +103,7 @@ export async function canvasRoutes(app: FastifyInstance) {
       data: { shareToken: null },
     });
     if (result.count === 0) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
     return { ok: true };
   });
@@ -120,7 +121,7 @@ export async function canvasRoutes(app: FastifyInstance) {
       },
     });
     if (!canvas) {
-      return reply.code(404).send({ message: '分享不存在或已关闭' });
+      return sendError(reply, 404, 'SHARE_NOT_FOUND');
     }
     return {
       canvas: {
@@ -137,14 +138,14 @@ export async function canvasRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as { title?: string };
     if (!body.title?.trim()) {
-      return reply.code(400).send({ message: '标题不能为空' });
+      return sendError(reply, 400, 'CANVAS_TITLE_EMPTY');
     }
     const result = await prisma.canvas.updateMany({
       where: { id, userId: req.userId as string },
       data: { title: body.title.trim() },
     });
     if (result.count === 0) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
     return { ok: true };
   });
@@ -156,7 +157,7 @@ export async function canvasRoutes(app: FastifyInstance) {
       where: { id, userId: req.userId as string },
     });
     if (result.count === 0) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
     return { ok: true };
   });
@@ -168,19 +169,19 @@ export async function canvasRoutes(app: FastifyInstance) {
 
     const canvas = await prisma.canvas.findFirst({ where: { id, userId } });
     if (!canvas) {
-      return reply.code(404).send({ message: '画布不存在' });
+      return sendError(reply, 404, 'CANVAS_NOT_FOUND');
     }
 
     const body = (req.body ?? {}) as TurnBody;
     const prompt = (body.prompt ?? '').trim();
     const attachmentIds = body.attachmentIds ?? [];
     if (!prompt && attachmentIds.length === 0) {
-      return reply.code(400).send({ message: '请输入内容或选择附件' });
+      return sendError(reply, 400, 'TURN_EMPTY_CONTENT');
     }
     // 多模型对比：去重后要求 2-4 个；未开启对比时使用单个模型
     const resolvedModels = resolveTargetModels(body.model, body.models);
     if (!resolvedModels.ok) {
-      return reply.code(400).send({ message: resolvedModels.error });
+      return sendError(reply, 400, resolvedModels.code);
     }
     const targetModels = resolvedModels.targetModels;
 
@@ -190,7 +191,7 @@ export async function canvasRoutes(app: FastifyInstance) {
         select: { id: true },
       });
       if (!parent) {
-        return reply.code(400).send({ message: '父节点不存在' });
+        return sendError(reply, 400, 'TURN_PARENT_NOT_FOUND');
       }
     }
 
@@ -254,7 +255,7 @@ export async function canvasRoutes(app: FastifyInstance) {
     });
 
     // 首次发送时用 prompt 生成画布标题
-    const title = canvas.title === '新画布' && prompt ? prompt.slice(0, 40) : canvas.title;
+    const title = canvas.title === messages.CANVAS_DEFAULT_TITLE && prompt ? prompt.slice(0, 40) : canvas.title;
     await prisma.canvas.update({ where: { id }, data: { title, updatedAt: new Date() } });
 
     const [userNode, assistantNodes] = await Promise.all([

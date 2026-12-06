@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma';
 import { authGuard, createSession, hashPassword, setSessionCookie, verifyPassword } from '../auth';
 import { env } from '../env';
+import { sendError } from '../messages';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -23,14 +24,14 @@ export async function authRoutes(app: FastifyInstance) {
     const password = body.password ?? '';
 
     if (!EMAIL_RE.test(email)) {
-      return reply.code(400).send({ message: '邮箱格式不正确' });
+      return sendError(reply, 400, 'AUTH_EMAIL_INVALID');
     }
     if (password.length < 6) {
-      return reply.code(400).send({ message: '密码至少 6 位' });
+      return sendError(reply, 400, 'AUTH_PASSWORD_TOO_SHORT');
     }
     const exists = await prisma.user.findUnique({ where: { email } });
     if (exists) {
-      return reply.code(409).send({ message: '邮箱已注册' });
+      return sendError(reply, 409, 'AUTH_EMAIL_TAKEN');
     }
 
     const user = await prisma.user.create({
@@ -53,7 +54,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
-      return reply.code(401).send({ message: '邮箱或密码错误' });
+      return sendError(reply, 401, 'AUTH_CREDENTIALS_INVALID');
     }
     const { token, expiresAt } = await createSession(user.id);
     setSessionCookie(reply, token, expiresAt);
@@ -74,7 +75,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.get('/api/auth/me', { preHandler: authGuard }, async (req, reply) => {
     const user = await prisma.user.findUnique({ where: { id: req.userId as string } });
     if (!user) {
-      return reply.code(401).send({ message: '用户不存在' });
+      return sendError(reply, 401, 'AUTH_USER_NOT_FOUND');
     }
     return { user: publicUser(user) };
   });

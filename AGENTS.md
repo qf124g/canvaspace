@@ -45,7 +45,8 @@ LLM_MOCK=1 uvicorn app.main:app --port 8000   # 无 API Key 时用固定示例�
 - `server/src/services/stream.ts`：整个后端最核心的文件（约 580 行）。SSE 会话表、并发名额、按用户轮转的排队、超时中止、重新生成作废全部在这里，且状态保存在**进程内存**中（`entries`、`waiting`、`userQueues`、`activeByUser`）。因此当前实现只支持单实例部署，多实例方案见 `docs/生成并发限制与排队机制.md` 第 9 节。
 - `server/src/services/context.ts`：沿 `parentId` 回溯祖先链 + 引用节点 + 附件抽取文本，组装模型输入。
 - `server/src/routes/canvases.ts`：`POST /api/canvases/:id/turns` 一轮消息可创建 1 个用户节点和 2-4 个助手节点（多模型对比，规则见 `services/turns.ts`）。
-- `web/src/components/canvas/layout.ts`：竖向布局算法。`estimateHeight` 只做粗估，实际高度由 React Flow 实测后回填修正。
+- `web/src/components/canvas/layout.ts`：竖向布局算法，**故意手写，不要换成 dagre / elkjs**。它的核心规则是 `childY = parentY + heightOf(parent) + GAP_Y`，即每个分支的纵向间距只取决于自己父节点的高度；dagre / elkjs 的 layered 算法是按 rank 对齐的，同层共用一个 y，会把 `docs/画布分支布局错位与纵向空白问题排查与修复.md` 第 4 节修掉的「长回复把其他分支一起推下去」问题重新引入。两个库同样要求把节点宽高作为输入，所以也解决不了下面的高度问题。
+- 节点高度有两条来源：`layout.ts` 的 `estimateHeight` 只用于首帧兜底（按字符数粗估），真实高度由 React Flow 测量后经 `CanvasBoard.tsx` 的 `onNodesChange`（`dimensions` 变更）事件回填；`getInternalNode` 全量扫描只保留挂载与结构变化后的 80ms / 500ms 两次兜底补测。不要再加定时轮询。
 - `web/src/stores/canvasStore.ts`：Zustand 单一数据源（`nodes` map + `order` 数组），SSE 增量直接写入这里。
 - `llm/app/prompt.py`：上下文超预算时从最老的历史丢弃，始终保留最近两轮。
 
@@ -72,6 +73,17 @@ LLM_MOCK=1 uvicorn app.main:app --port 8000   # 无 API Key 时用固定示例�
 - 现有测试只覆盖**纯函数**（`turns.ts`、`usage.ts`、`layout.ts`、`exportFormat.ts`），没有 React/DOM 测试、没有 HTTP 集成测试、Python 侧没有测试。新加测试请沿用纯函数 + 直接 import 的方式，不要引入 testing-library、supertest 等新依赖。
 - `web/src/components/canvas/layout.test.ts` 顶部复制了一份布局常量（`PADDING`、`GAP_X`、`GAP_Y` 等），改 `layout.ts` 里的常量时要同步改测试文件。
 - `server/tsconfig.json` 的 `exclude` 已排除 `src/**/*.test.ts`，测试不会被编译进 `dist`。
+
+## 文案与本地化
+
+所有用户可见文案都配置化，不要在新代码里直接写中文字面量：
+
+- 前端：`web/src/locales/zh-CN.ts` 是扁平点分键的文案表，用 `web/src/locales/index.ts` 的 `t('key', { param })` 读取，占位符写 `{param}`。运行时才能确定的键（例如按状态拼出的 `node.status.<STATUS>`）先用 `hasMessage()` 收窄再传给 `t()`。
+- 前端日期格式化统一走 `web/src/utils/datetime.ts`，不要直接 `new Intl.DateTimeFormat('zh-CN', ...)`。
+- 接口错误用 `errorMessage(error)`（`web/src/api/client.ts`）取文案：优先按服务端返回的 `code` 命中 `api.<CODE>` 键，缺失时回退到服务端下发的 `message`。
+- 服务端：`server/src/messages.ts` 是文案表 + 错误码来源，路由里用 `sendError(reply, status, 'CODE')` 返回，响应体形如 `{ code, message }`。
+- 新增服务端错误码时，同时在 `web/src/locales/zh-CN.ts` 补一条 `api.<CODE>`，两边文案可以不同（前端以自己的为准）。
+- 日志文案（`req.log.warn(...)`）与开发者不变量报错（如 `throw new Error('NodeActionsContext 未初始化')`）不入文案表，保持硬编码。
 
 ## 提交约定
 

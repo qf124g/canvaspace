@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, Dropdown, Spin, message } from 'antd';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
+import { t } from '../locales';
 import type { SharedCanvasDetail } from '../api/types';
 import { useCanvasStore } from '../stores/canvasStore';
 import CanvasBoard from '../components/canvas/CanvasBoard';
-import { exportCanvas, type ExportFormat } from '../utils/export';
-
-const EXPORT_ITEMS = [
-  { key: 'markdown', label: 'Markdown' },
-  { key: 'json', label: 'JSON' },
-  { key: 'png', label: 'PNG（当前视图）' },
-];
+import { exportCanvas, exportMenuItems, type ExportFormat } from '../utils/export';
 
 export default function SharedCanvas() {
   const { token } = useParams();
@@ -32,7 +27,7 @@ export default function SharedCanvas() {
         useCanvasStore.getState().setCanvas(detail.nodes);
       })
       .catch((reason) => {
-        if (!cancelled) setError((reason as Error).message);
+        if (!cancelled) setError(errorMessage(reason));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -61,7 +56,7 @@ export default function SharedCanvas() {
       const state = useCanvasStore.getState();
       await exportCanvas(format, title, state.nodes, state.order);
     } catch (reason) {
-      message.error((reason as Error).message);
+      message.error(errorMessage(reason));
     }
   };
 
@@ -86,17 +81,17 @@ export default function SharedCanvas() {
   return (
     <div className="canvas-page">
       <header className="canvas-header">
-        <span className="shared-brand">Loop Canvas</span>
+        <span className="shared-brand">{t('brand.name')}</span>
         <div className="canvas-title shared-title">{title}</div>
-        <span className="shared-tag">只读</span>
+        <span className="shared-tag">{t('shared.readOnlyTag')}</span>
         <Dropdown
           trigger={['click']}
           menu={{
-            items: EXPORT_ITEMS,
+            items: exportMenuItems(),
             onClick: ({ key }) => void handleExport(key as ExportFormat),
           }}
         >
-          <Button type="text">导出</Button>
+          <Button type="text">{t('common.export')}</Button>
         </Dropdown>
       </header>
 

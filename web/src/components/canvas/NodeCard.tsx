@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { Dropdown, Modal, Tooltip, message } from 'antd';
 import MarkdownView from '../MarkdownView';
+import { hasMessage, t } from '../../locales';
 import { useCanvasStore } from '../../stores/canvasStore';
 import { attachmentUrl, type Attachment, type Role } from '../../api/types';
 import { useNodeActions } from './actions';
@@ -59,16 +60,11 @@ function AttachmentList({ items }: { items: Attachment[] }) {
   );
 }
 
-const STATUS_TEXT: Record<string, string> = {
-  QUEUED: '等待中',
-  PENDING: '生成中',
-  STREAMING: '输出中',
-  DONE: '完成',
-  WAITING_APPROVAL: '待审批',
-  REJECTED: '已驳回',
-  CANCELLED: '已停止',
-  ERROR: '失败',
-};
+// 状态文案走 locale；数据库未对 status 做枚举约束，未知值直接原样展示
+function statusText(status: string) {
+  const key = `node.status.${status}`;
+  return hasMessage(key) ? t(key) : status;
+}
 
 function NodeCard({ data }: NodeProps<BoardNode>) {
   const nodeId = data.nodeId;
@@ -112,35 +108,35 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
     // 点击时从 store 读取最新内容，避免订阅正文导致头部频繁重渲染
     const content = useCanvasStore.getState().nodes[nodeId]?.content ?? '';
     if (!content) {
-      message.info('节点内容为空');
+      message.info(t('node.emptyContent'));
       return;
     }
     await navigator.clipboard.writeText(content);
-    message.success('已复制 Markdown 原文');
+    message.success(t('node.contentCopied'));
   };
 
   const generating = status === 'QUEUED' || status === 'PENDING' || status === 'STREAMING';
 
   const confirmDelete = () => {
     Modal.confirm({
-      title: '删除该节点及其子节点？',
-      okText: '删除',
-      cancelText: '取消',
+      title: t('node.deleteConfirmTitle'),
+      okText: t('common.delete'),
+      cancelText: t('common.cancel'),
       okButtonProps: { danger: true },
       onOk: () => deleteNode(nodeId),
     });
   };
 
   const actions: NodeActionItem[] = [
-    { key: 'copy', label: '复制', icon: <CopyOutlined />, run: () => void copy() },
+    { key: 'copy', label: t('node.action.copy'), icon: <CopyOutlined />, run: () => void copy() },
     ...(role === 'ASSISTANT' && !readOnly
       ? [
-          { key: 'trace', label: '执行详情', icon: <InfoCircleOutlined />, run: () => showTrace(nodeId) },
+          { key: 'trace', label: t('node.action.trace'), icon: <InfoCircleOutlined />, run: () => showTrace(nodeId) },
           ...(generating
             ? [
                 {
                   key: 'stop',
-                  label: '停止生成',
+                  label: t('node.action.stop'),
                   icon: <StopOutlined />,
                   run: () => stopNode(nodeId),
                 },
@@ -148,7 +144,10 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
             : []),
           {
             key: 'regenerate',
-            label: status === 'ERROR' || status === 'CANCELLED' ? '重试' : '重新生成',
+            label:
+              status === 'ERROR' || status === 'CANCELLED'
+                ? t('node.action.retry')
+                : t('node.action.regenerate'),
             icon: <ReloadOutlined />,
             disabled: generating,
             run: () => regenerateNode(nodeId),
@@ -156,7 +155,15 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
         ]
       : []),
     ...(!readOnly && parentId
-      ? [{ key: 'delete', label: '删除', icon: <DeleteOutlined />, danger: true, run: confirmDelete }]
+      ? [
+          {
+            key: 'delete',
+            label: t('common.delete'),
+            icon: <DeleteOutlined />,
+            danger: true,
+            run: confirmDelete,
+          },
+        ]
       : []),
   ];
 
@@ -178,13 +185,13 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
       <header className="node-head">
         <div className="node-head-main">
           <span className={`node-role ${role === 'USER' ? 'role-user' : 'role-assistant'}`}>
-            {role === 'USER' ? '用户' : '助手'}
+            {role === 'USER' ? t('node.role.user') : t('node.role.assistant')}
           </span>
-          {referenced && <span className="node-ref-tag">引用</span>}
+          {referenced && <span className="node-ref-tag">{t('node.refTag')}</span>}
           {model && <span className="node-model">{model}</span>}
           {role === 'ASSISTANT' && (
             <span className={`node-status status-${status.toLowerCase()}`}>
-              {STATUS_TEXT[status]}
+              {statusText(status)}
             </span>
           )}
         </div>
@@ -225,7 +232,7 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
               <button
                 type="button"
                 className="node-action node-action-icon nodrag"
-                aria-label="更多操作"
+                aria-label={t('node.moreActions')}
                 onClick={(event) => event.stopPropagation()}
               >
                 <MoreOutlined />
@@ -262,21 +269,21 @@ function NodeBody({ nodeId, role }: { nodeId: string; role: Role }) {
     <div className="node-body">
       {status === 'QUEUED' && (
         <div className="node-queued">
-          <em>排队等待中，前面还有生成任务</em>
+          <em>{t('node.queuedTip')}</em>
         </div>
       )}
       {/* 排队轮到后状态会很快切到输出中，首个 token 到达前继续显示分析提示 */}
       {(status === 'PENDING' || (status === 'STREAMING' && !content)) && (
         <div className="node-pending">
           <span /><span /><span />
-          <em>分析并生成中</em>
+          <em>{t('node.pendingTip')}</em>
         </div>
       )}
       {content && <MarkdownView markdown={content} />}
       {status === 'STREAMING' && content && <span className="stream-cursor" />}
-      {status === 'ERROR' && <div className="node-error">{error || '生成失败'}</div>}
+      {status === 'ERROR' && <div className="node-error">{error || t('node.errorFallback')}</div>}
       {status === 'CANCELLED' && (
-        <div className="node-stopped-tip">已停止生成，可点击重试继续</div>
+        <div className="node-stopped-tip">{t('node.cancelledTip')}</div>
       )}
     </div>
   );

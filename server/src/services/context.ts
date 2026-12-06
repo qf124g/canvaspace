@@ -1,4 +1,5 @@
 import { prisma } from '../prisma';
+import { msg } from '../messages';
 
 interface AttachmentLike {
   filename: string;
@@ -33,7 +34,7 @@ export async function buildGenerationPayload(nodeId: string) {
     },
   });
   if (!node) {
-    throw new Error('节点不存在');
+    throw new Error(msg('NODE_NOT_FOUND'));
   }
 
   const canvasNodes = await prisma.node.findMany({
@@ -63,7 +64,7 @@ export async function buildGenerationPayload(nodeId: string) {
     .map((ref) => ref.refNode)
     .filter((refNode) => !chainIds.has(refNode.id))
     .map((refNode) => ({
-      title: refNode.role === 'USER' ? '用户节点' : '助手节点',
+      title: refNode.role === 'USER' ? msg('PROMPT_REF_USER_NODE') : msg('PROMPT_REF_ASSISTANT_NODE'),
       content: withAttachments(refNode),
     }));
 

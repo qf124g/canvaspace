@@ -8,6 +8,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
   type Edge,
+  type NodeChange,
   type NodeTypes,
 } from '@xyflow/react';
 import { useCanvasStore } from '../../stores/canvasStore';
@@ -105,21 +106,29 @@ function Board({ actions }: { actions: NodeActions }) {
     }
   }, [order]);
 
-  // 用 React Flow 实测高度重算行高，修正长回复导致的节点重叠
-  useEffect(() => {
-    let cancelled = false;
+  // 新节点定位到视口中心，等它自己的实测高度就绪后才执行
+  const focusPending = useCallback(
+    (heights: Record<string, number>) => {
+      const focusId = pendingFocusRef.current;
+      if (!focusId) return;
+      pendingFocusRef.current = null;
 
-    const measure = () => {
-      if (cancelled) return;
-
-      const measured: Record<string, number> = {};
       const { order: ids, nodes } = useCanvasStore.getState();
-      for (const id of ids) {
-        // 公共 getNodes 不保证带 measured，内部节点才有真实尺寸
-        const height = getInternalNode(id)?.measured?.height;
-        if (height) measured[id] = height;
-      }
+      const position = computePositions(ids, nodes, heights)[focusId];
+      const node = nodes[focusId];
+      if (!position || !node) return;
 
+      const height = heights[focusId] ?? estimateHeight(node.content);
+      void setCenter(position.x + NODE_WIDTH / 2, position.y + height / 2, {
+        zoom: getZoom(),
+        duration: 480,
+      });
+    },
+    [setCenter, getZoom],
+  );
+
+  const applyHeights = useCallback(
+    (measured: Record<string, number>) => {
       const prev = sizesRef.current;
       let changed = Object.keys(measured).length !== Object.keys(prev).length;
       if (!changed) {
@@ -134,39 +143,49 @@ function Board({ actions }: { actions: NodeActions }) {
         sizesRef.current = measured;
         setSizes(measured);
       }
+      focusPending(measured);
+    },
+    [focusPending],
+  );
 
-      const focusId = pendingFocusRef.current;
-      if (!focusId) return;
-      pendingFocusRef.current = null;
+  // 兜底全量重测：读取 React Flow 内部节点的实测高度，修正长回复导致的节点重叠
+  // 公共 getNodes 不保证带 measured，只有内部节点才有真实尺寸
+  const measureAll = useCallback(() => {
+    const { order: ids } = useCanvasStore.getState();
+    const measured: Record<string, number> = {};
+    for (const id of ids) {
+      const height = getInternalNode(id)?.measured?.height;
+      if (height) measured[id] = height;
+    }
+    applyHeights(measured);
+  }, [getInternalNode, applyHeights]);
 
-      const layout = computePositions(ids, nodes, measured);
-      const position = layout[focusId];
-      const node = nodes[focusId];
-      if (!position || !node) return;
+  // 生成过程中节点高度随流式内容增长，React Flow 会派发 dimensions 变更，
+  // 事件驱动即可及时把后面的节点推开，不需要定时轮询
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<BoardNode>[]) => {
+      let changed = false;
+      for (const change of changes) {
+        if (change.type !== 'dimensions') continue;
+        const height = change.dimensions?.height;
+        if (!height) continue;
+        if (Math.abs((sizesRef.current[change.id] ?? 0) - height) > 1) {
+          sizesRef.current = { ...sizesRef.current, [change.id]: height };
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      setSizes(sizesRef.current);
+      focusPending(sizesRef.current);
+    },
+    [focusPending],
+  );
 
-      const height = measured[focusId] ?? estimateHeight(node.content);
-      void setCenter(position.x + NODE_WIDTH / 2, position.y + height / 2, {
-        zoom: getZoom(),
-        duration: 480,
-      });
-    };
-
-    const state = useCanvasStore.getState();
-    const generating = state.order.some((id) => {
-      const status = state.nodes[id]?.status;
-      return status === 'PENDING' || status === 'STREAMING';
-    });
-
-    // 生成过程中持续重测，节点变高时及时把后面的节点推开
-    const interval = generating ? window.setInterval(measure, 400) : null;
-    const timers = [window.setTimeout(measure, 80), window.setTimeout(measure, 500)];
-
-    return () => {
-      cancelled = true;
-      if (interval !== null) window.clearInterval(interval);
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, [layoutKey, getInternalNode, setCenter, getZoom]);
+  useEffect(() => {
+    // 订阅前已完成测量的节点不会再派发事件，挂载与结构变化时补测一次
+    const timers = [window.setTimeout(measureAll, 80), window.setTimeout(measureAll, 500)];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [layoutKey, measureAll]);
 
   const handlePaneClick = useCallback(() => {
     useCanvasStore.getState().select(null);
@@ -184,6 +203,7 @@ function Board({ actions }: { actions: NodeActions }) {
         nodesConnectable={false}
         nodesDraggable={false}
         proOptions={{ hideAttribution: true }}
+        onNodesChange={handleNodesChange}
         onPaneClick={handlePaneClick}
       >
         <Background
