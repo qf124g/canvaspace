@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { authGuard } from '../auth';
+import { env } from '../env';
 import { prisma } from '../prisma';
 import { joinStream, leaveStream, resetStream, stopStream, type Subscriber } from '../services/stream';
 import { msg, sendError } from '../messages';
@@ -79,6 +82,17 @@ export async function nodeRoutes(app: FastifyInstance) {
     }
 
     resetStream(id);
+    // 图片节点重新生成时先移除旧图，避免旧结果与新结果同时展示
+    if (node.kind === 'IMAGE') {
+      const attachments = await prisma.attachment.findMany({
+        where: { nodeId: id },
+        select: { storageKey: true },
+      });
+      await prisma.attachment.deleteMany({ where: { nodeId: id } });
+      for (const item of attachments) {
+        await fs.promises.unlink(path.join(env.uploadDir, item.storageKey)).catch(() => undefined);
+      }
+    }
     const updated = await prisma.node.update({
       where: { id },
       data: { content: '', status: 'PENDING', error: null },

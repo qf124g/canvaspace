@@ -1,4 +1,5 @@
 export type Role = 'USER' | 'ASSISTANT';
+export type NodeKind = 'TEXT' | 'IMAGE';
 export type NodeStatus = 'QUEUED' | 'PENDING' | 'STREAMING' | 'DONE' | 'WAITING_APPROVAL' | 'REJECTED' | 'CANCELLED' | 'ERROR';
 
 export interface Attachment {
@@ -14,7 +15,10 @@ export interface CanvasNode {
   canvasId: string;
   parentId: string | null;
   role: Role;
+  kind: NodeKind;
   content: string;
+  // 图片节点的生成参数 JSON 字符串
+  params: string | null;
   status: NodeStatus;
   model: string | null;
   error: string | null;

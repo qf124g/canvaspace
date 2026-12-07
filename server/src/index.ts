@@ -10,6 +10,7 @@ import { nodeRoutes } from './routes/nodes';
 import { uploadRoutes } from './routes/uploads';
 import { modelRoutes } from './routes/models';
 import { usageRoutes } from './routes/usage';
+import { imageRoutes } from './routes/images';
 
 async function main() {
   const app = Fastify({ logger: true, bodyLimit: 2 * 1024 * 1024 });
@@ -26,6 +27,7 @@ async function main() {
   await app.register(uploadRoutes);
   await app.register(modelRoutes);
   await app.register(usageRoutes);
+  await app.register(imageRoutes);
 
   app.get('/api/health', async () => ({ ok: true }));
 

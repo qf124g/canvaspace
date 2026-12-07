@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CanvasNode, NodeStatus } from '../api/types';
+import type { Attachment, CanvasNode, NodeStatus } from '../api/types';
 
 interface CanvasState {
   nodes: Record<string, CanvasNode>;
@@ -12,6 +12,7 @@ interface CanvasState {
   appendContent: (id: string, text: string) => void;
   setContent: (id: string, content: string) => void;
   setStatus: (id: string, status: NodeStatus, error?: string | null) => void;
+  setAttachments: (id: string, attachments: Attachment[]) => void;
   resetNode: (id: string) => void;
   removeNodes: (ids: string[]) => void;
   select: (id: string | null) => void;
@@ -89,6 +90,13 @@ export const useCanvasStore = create<CanvasState>((set) => ({
       return { nodes: { ...state.nodes, [id]: { ...node, status, error } } };
     }),
 
+  setAttachments: (id, attachments) =>
+    set((state) => {
+      const node = state.nodes[id];
+      if (!node) return state;
+      return { nodes: { ...state.nodes, [id]: { ...node, attachments } } };
+    }),
+
   resetNode: (id) =>
     set((state) => {
       const node = state.nodes[id];
@@ -96,7 +104,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
       return {
         nodes: {
           ...state.nodes,
-          [id]: { ...node, content: '', status: 'PENDING', error: null },
+          [id]: { ...node, content: '', attachments: [], status: 'PENDING', error: null },
         },
       };
     }),

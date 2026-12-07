@@ -1,13 +1,13 @@
 import { t } from '../locales';
-import type { NodeStatus } from './types';
+import type { Attachment, NodeStatus } from './types';
 
 export interface StreamHandlers {
-  onSnapshot: (content: string) => void;
+  onSnapshot: (content: string, attachments?: Attachment[]) => void;
   // 服务端调度状态变化：排队中、待生成、输出中
   onStatus: (status: NodeStatus) => void;
   onDelta: (text: string) => void;
   // 结束事件带上最终节点状态，可能为 DONE 或 WAITING_APPROVAL
-  onDone: (content: string, status: NodeStatus) => void;
+  onDone: (content: string, status: NodeStatus, attachments?: Attachment[]) => void;
   // 生成被主动停止，保留已输出的部分内容
   onCancelled: (content: string) => void;
   onError: (message: string) => void;
@@ -67,13 +67,20 @@ export function streamNode(nodeId: string, handlers: StreamHandlers) {
           if (!parsed) continue;
 
           if (parsed.event === 'snapshot') {
-            handlers.onSnapshot(String(parsed.data.content ?? ''));
+            handlers.onSnapshot(
+              String(parsed.data.content ?? ''),
+              Array.isArray(parsed.data.attachments) ? parsed.data.attachments : undefined,
+            );
           } else if (parsed.event === 'status') {
             handlers.onStatus(parsed.data.status as NodeStatus);
           } else if (parsed.event === 'delta') {
             handlers.onDelta(String(parsed.data.text ?? ''));
           } else if (parsed.event === 'done') {
-            handlers.onDone(String(parsed.data.content ?? ''), parsed.data.status as NodeStatus);
+            handlers.onDone(
+              String(parsed.data.content ?? ''),
+              parsed.data.status as NodeStatus,
+              Array.isArray(parsed.data.attachments) ? parsed.data.attachments : undefined,
+            );
           } else if (parsed.event === 'cancelled') {
             handlers.onCancelled(String(parsed.data.content ?? ''));
           } else if (parsed.event === 'error') {

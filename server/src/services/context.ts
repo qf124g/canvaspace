@@ -53,11 +53,15 @@ export async function buildGenerationPayload(nodeId: string) {
   }
 
   // 链尾是本次用户输入节点，作为 prompt；其余作为历史消息
+  // 图片助手节点的正文为空，只保留有文本内容的历史，避免上游收到空消息
   const last = chain[chain.length - 1];
-  const order = chain.slice(0, -1).map((item) => ({
-    role: item.role.toLowerCase(),
-    content: withAttachments(item),
-  }));
+  const order = chain
+    .slice(0, -1)
+    .map((item) => ({
+      role: item.role.toLowerCase(),
+      content: withAttachments(item),
+    }))
+    .filter((item) => item.content.trim().length > 0);
 
   const chainIds = new Set(chain.map((item) => item.id));
   const references = (node.contextRefs ?? [])
@@ -66,7 +70,8 @@ export async function buildGenerationPayload(nodeId: string) {
     .map((refNode) => ({
       title: refNode.role === 'USER' ? msg('PROMPT_REF_USER_NODE') : msg('PROMPT_REF_ASSISTANT_NODE'),
       content: withAttachments(refNode),
-    }));
+    }))
+    .filter((item) => item.content.trim().length > 0);
 
   return {
     canvasId: node.canvasId,

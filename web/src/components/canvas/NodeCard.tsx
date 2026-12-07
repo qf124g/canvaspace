@@ -66,6 +66,17 @@ function statusText(status: string) {
   return hasMessage(key) ? t(key) : status;
 }
 
+// 图片节点的提示词保存在 params JSON 中，解析失败时按空处理
+function imagePrompt(params: string | null) {
+  if (!params) return '';
+  try {
+    const parsed = JSON.parse(params) as { prompt?: string };
+    return parsed.prompt ?? '';
+  } catch {
+    return '';
+  }
+}
+
 function NodeCard({ data }: NodeProps<BoardNode>) {
   const nodeId = data.nodeId;
   // 只订阅头部需要的稳定字段，流式正文变化交给 NodeBody 处理
@@ -106,7 +117,8 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
 
   const copy = async () => {
     // 点击时从 store 读取最新内容，避免订阅正文导致头部频繁重渲染
-    const content = useCanvasStore.getState().nodes[nodeId]?.content ?? '';
+    const node = useCanvasStore.getState().nodes[nodeId];
+    const content = node?.kind === 'IMAGE' ? imagePrompt(node.params) : node?.content ?? '';
     if (!content) {
       message.info(t('node.emptyContent'));
       return;
@@ -253,8 +265,37 @@ function NodeCard({ data }: NodeProps<BoardNode>) {
 function NodeBody({ nodeId, role }: { nodeId: string; role: Role }) {
   const content = useCanvasStore((state) => state.nodes[nodeId]?.content ?? '');
   const status = useCanvasStore((state) => state.nodes[nodeId]?.status);
+  const kind = useCanvasStore((state) => state.nodes[nodeId]?.kind ?? 'TEXT');
   const error = useCanvasStore((state) => state.nodes[nodeId]?.error ?? null);
   const attachments = useCanvasStore((state) => state.nodes[nodeId]?.attachments);
+
+  if (kind === 'IMAGE') {
+    const loading = status === 'PENDING' || status === 'STREAMING';
+    return (
+      <div className="node-body">
+        {status === 'QUEUED' && (
+          <div className="node-queued">
+            <em>{t('node.queuedTip')}</em>
+          </div>
+        )}
+        {loading && (
+          <div className="node-pending">
+            <span /><span /><span />
+            <em>{t('node.imagePendingTip')}</em>
+          </div>
+        )}
+        {attachments && attachments.length > 0 && (
+          <div className="node-image-wrap">
+            <AttachmentList items={attachments} />
+          </div>
+        )}
+        {status === 'ERROR' && <div className="node-error">{error || t('node.errorFallback')}</div>}
+        {status === 'CANCELLED' && (
+          <div className="node-stopped-tip">{t('node.cancelledTip')}</div>
+        )}
+      </div>
+    );
+  }
 
   if (role === 'USER') {
     return (

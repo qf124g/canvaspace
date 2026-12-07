@@ -2,6 +2,7 @@ import { fetch } from 'undici';
 import { prisma } from '../prisma';
 import { env } from '../env';
 import { buildGenerationPayload } from './context';
+import { generateImageForNode } from './image';
 import { msg } from '../messages';
 
 export type SseSend = (event: string, data: unknown) => void;
@@ -251,7 +252,13 @@ export async function stopStream(nodeId: string) {
 export async function joinStream(nodeId: string, subscriber: Subscriber) {
   const node = await prisma.node.findUnique({
     where: { id: nodeId },
-    select: { status: true, content: true, canvas: { select: { userId: true } } },
+    select: {
+      status: true,
+      content: true,
+      kind: true,
+      attachments: true,
+      canvas: { select: { userId: true } },
+    },
   });
   if (!node) {
     subscriber.send('error', { code: 'NOT_FOUND', message: msg('NODE_NOT_FOUND') });
@@ -267,8 +274,13 @@ export async function joinStream(nodeId: string, subscriber: Subscriber) {
     node.status === 'REJECTED' ||
     node.status === 'CANCELLED'
   ) {
-    subscriber.send('snapshot', { content: node.content });
-    subscriber.send('done', { nodeId, content: node.content, status: node.status });
+    subscriber.send('snapshot', { content: node.content, attachments: node.attachments });
+    subscriber.send('done', {
+      nodeId,
+      content: node.content,
+      status: node.status,
+      attachments: node.attachments,
+    });
     subscriber.close();
     return;
   }
@@ -326,6 +338,30 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
   timeout.unref();
 
   try {
+    const nodeInfo = await prisma.node.findUnique({
+      where: { id: nodeId },
+      select: { kind: true },
+    });
+    // 图片节点不复用文本流式逻辑，直接调用网关生图并等待结果
+    if (nodeInfo?.kind === 'IMAGE') {
+      await prisma.node
+        .update({ where: { id: nodeId }, data: { status: 'STREAMING' } })
+        .catch(() => undefined);
+      broadcast('status', { status: 'STREAMING' });
+      const attachment = await generateImageForNode(nodeId, entry.controller.signal);
+      entry.status = 'done';
+      entry.finalStatus = 'DONE';
+      broadcast('status', { status: 'DONE' });
+      broadcast('done', {
+        nodeId,
+        content: '',
+        status: 'DONE',
+        attachments: [attachment],
+      });
+      closeAll(entry);
+      return;
+    }
+
     const payload = await buildGenerationPayload(nodeId);
     // 组装上下文完成，写入本次执行链路记录
     const contextBuiltAt = new Date();

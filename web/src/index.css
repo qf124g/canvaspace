@@ -771,6 +771,16 @@ button {
   border: 1px solid var(--border);
 }
 
+.node-image-wrap .node-image {
+  display: block;
+}
+
+.node-image-wrap .node-image img {
+  width: 100%;
+  max-height: 420px;
+  object-fit: cover;
+}
+
 .node-pending {
   display: flex;
   align-items: center;

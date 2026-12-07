@@ -35,6 +35,11 @@ export const messages = {
   TURN_MODEL_REQUIRED: '请选择模型',
   TURN_COMPARE_MODEL_COUNT: '对比模型数量需为 2-4 个',
 
+  IMAGE_PROMPT_EMPTY: '请输入图片提示词',
+  IMAGE_MODEL_REQUIRED: '请选择图片模型',
+  IMAGE_NODE_ONLY: '该节点不是图片节点',
+  IMAGE_SERVICE_FAILED: '图片生成失败',
+
   GENERATE_FAILED: '生成失败',
   GENERATE_TIMEOUT: '生成超时，请重试',
   GENERATE_STOPPED: '已停止生成',

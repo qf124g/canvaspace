@@ -50,7 +50,11 @@ model Node {
   canvasId     String
   parentId     String?
   role         String
+  // 节点类型：TEXT 对话节点，IMAGE 图片生成节点
+  kind         String        @default("TEXT")
   content      String        @default("")
+  // 图片生成参数 JSON（prompt、size、seed 等），文本节点为空
+  params       String?
   status       String        @default("DONE")
   model        String?
   error        String?

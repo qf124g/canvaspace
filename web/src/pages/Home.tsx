@@ -12,6 +12,7 @@ export default function Home() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [imageModels, setImageModels] = useState<ModelOption[]>([]);
   const [history, setHistory] = useState<CanvasSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [keyword, setKeyword] = useState('');
@@ -32,6 +33,9 @@ export default function Home() {
     api<ModelOption[]>('/api/models')
       .then(setModels)
       .catch((error) => message.error(errorMessage(error)));
+    api<ModelOption[]>('/api/image-models')
+      .then(setImageModels)
+      .catch(() => undefined);
     void loadHistory();
   }, []);
 
@@ -40,7 +44,8 @@ export default function Home() {
       method: 'POST',
       body: JSON.stringify({}),
     });
-    await api(`/api/canvases/${created.canvas.id}/turns`, {
+    const endpoint = payload.mode === 'image' ? 'images' : 'turns';
+    await api(`/api/canvases/${created.canvas.id}/${endpoint}`, {
       method: 'POST',
       body: JSON.stringify({ parentId: null, ...payload }),
     });
@@ -85,6 +90,7 @@ export default function Home() {
 
         <Composer
           models={models}
+          imageModels={imageModels}
           onSubmit={handleSend}
           placeholder={t('home.composerPlaceholder')}
         />

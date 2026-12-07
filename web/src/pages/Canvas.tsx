@@ -15,6 +15,7 @@ export default function CanvasPage() {
   const { canvasId } = useParams();
   const navigate = useNavigate();
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [imageModels, setImageModels] = useState<ModelOption[]>([]);
   const [title, setTitle] = useState(t('canvas.defaultTitle'));
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -71,10 +72,11 @@ export default function CanvasPage() {
     };
 
     const cleanup = streamNode(nodeId, {
-      onSnapshot: (content) => {
+      onSnapshot: (content, attachments) => {
         cancelFrame();
         pending = [];
         useCanvasStore.getState().setContent(nodeId, content);
+        if (attachments) useCanvasStore.getState().setAttachments(nodeId, attachments);
       },
       onStatus: (status) => {
         useCanvasStore.getState().setStatus(nodeId, status);
@@ -83,11 +85,12 @@ export default function CanvasPage() {
         pending.push(text);
         schedule();
       },
-      onDone: (content, status) => {
+      onDone: (content, status, attachments) => {
         cancelFrame();
         pending = [];
         useCanvasStore.getState().setContent(nodeId, content);
         useCanvasStore.getState().setStatus(nodeId, status);
+        if (attachments) useCanvasStore.getState().setAttachments(nodeId, attachments);
         cleanupRef.current.delete(nodeId);
       },
       onCancelled: (content) => {
@@ -121,12 +124,17 @@ export default function CanvasPage() {
     let cancelled = false;
     setLoading(true);
 
-    Promise.all([api<CanvasDetail>(`/api/canvases/${canvasId}`), api<ModelOption[]>('/api/models')])
-      .then(([detail, modelList]) => {
+    Promise.all([
+      api<CanvasDetail>(`/api/canvases/${canvasId}`),
+      api<ModelOption[]>('/api/models'),
+      api<ModelOption[]>('/api/image-models').catch(() => [] as ModelOption[]),
+    ])
+      .then(([detail, modelList, imageModelList]) => {
         if (cancelled) return;
         setTitle(detail.canvas.title);
         setShareToken(detail.canvas.shareToken ?? null);
         setModels(modelList);
+        setImageModels(imageModelList);
         useCanvasStore.getState().setCanvas(detail.nodes);
 
         const last = detail.nodes[detail.nodes.length - 1];
@@ -158,6 +166,28 @@ export default function CanvasPage() {
     const parentId = useCanvasStore.getState().selectedId;
     if (!parentId) {
       message.warning(t('canvas.selectNodeFirst'));
+      return;
+    }
+
+    if (payload.mode === 'image') {
+      const result = await api<{
+        userNode: CanvasNode;
+        imageNode: CanvasNode;
+        canvasTitle: string;
+      }>(`/api/canvases/${canvasId}/images`, {
+        method: 'POST',
+        body: JSON.stringify({
+          parentId,
+          prompt: payload.prompt,
+          model: payload.model,
+          size: payload.size,
+        }),
+      });
+      useCanvasStore.getState().addNodes([result.userNode, result.imageNode]);
+      useCanvasStore.getState().select(result.imageNode.id);
+      useCanvasStore.getState().clearRefs();
+      setTitle(result.canvasTitle);
+      startStream(result.imageNode.id);
       return;
     }
 
@@ -412,6 +442,7 @@ export default function CanvasPage() {
         <div className="canvas-composer">
           <Composer
             models={models}
+            imageModels={imageModels}
             onSubmit={handleSend}
             compact
             disabled={!selectedRole}
