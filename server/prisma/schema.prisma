@@ -76,6 +76,8 @@ model Node {
 
   @@index([canvasId])
   @@index([parentId])
+  // 启动时按状态与更新时间恢复未完成的生成任务
+  @@index([status, updatedAt])
 }
 
 model NodeContext {

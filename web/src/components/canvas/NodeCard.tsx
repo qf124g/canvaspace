@@ -42,7 +42,12 @@ function AttachmentList({ items }: { items: Attachment[] }) {
             target="_blank"
             rel="noreferrer"
           >
-            <img src={attachmentUrl(item)} alt={item.filename} />
+            <img
+              src={attachmentUrl(item)}
+              alt={item.filename}
+              loading="lazy"
+              decoding="async"
+            />
           </a>
         ) : (
           <a
@@ -320,7 +325,7 @@ function NodeBody({ nodeId, role }: { nodeId: string; role: Role }) {
           <em>{t('node.pendingTip')}</em>
         </div>
       )}
-      {content && <MarkdownView markdown={content} />}
+      {content && <MarkdownView markdown={content} streaming={status === 'STREAMING'} />}
       {status === 'STREAMING' && content && <span className="stream-cursor" />}
       {status === 'ERROR' && <div className="node-error">{error || t('node.errorFallback')}</div>}
       {status === 'CANCELLED' && (

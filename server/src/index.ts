@@ -11,6 +11,7 @@ import { uploadRoutes } from './routes/uploads';
 import { modelRoutes } from './routes/models';
 import { usageRoutes } from './routes/usage';
 import { imageRoutes } from './routes/images';
+import { resumePendingGenerations } from './services/stream';
 
 async function main() {
   const app = Fastify({ logger: true, bodyLimit: 2 * 1024 * 1024 });
@@ -33,6 +34,10 @@ async function main() {
 
   await app.listen({ port: env.port, host: '127.0.0.1' });
   console.log(`server listening on http://127.0.0.1:${env.port}`);
+  // 恢复上次进程退出时仍在排队或生成中的任务
+  void resumePendingGenerations().catch((error) => {
+    console.error('[生成恢复] 失败', error);
+  });
 }
 
 main().catch((error) => {

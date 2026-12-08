@@ -18,6 +18,8 @@ import { computePositions, estimateHeight, NODE_WIDTH } from './layout';
 import type { BoardNode } from './types';
 
 const nodeTypes: NodeTypes = { canvasNode: NodeCard };
+// 节点过多时缩略图本身也会成为渲染负担，超过阈值先隐藏
+const MINIMAP_MAX_NODES = 60;
 
 function Board({ actions }: { actions: NodeActions }) {
   const { fitView, setCenter, getZoom, getInternalNode } = useReactFlow();
@@ -28,25 +30,25 @@ function Board({ actions }: { actions: NodeActions }) {
   const sizesRef = useRef<Record<string, number>>({});
   const pendingFocusRef = useRef<string | null>(null);
 
-  // 只订阅影响布局的字段，流式正文增量不会触发画布重渲染
-  const layoutKey = useCanvasStore((state) =>
-    state.order
-      .map((id) => {
-        const node = state.nodes[id];
-        return `${id}:${node?.status ?? ''}`;
-      })
-      .join('|'),
-  );
   const order = useCanvasStore((state) => state.order);
+  // 结构键只包含节点与父节点关系，状态变化不再触发全量布局
+  const structureKey = useMemo(() => {
+    const { nodes } = useCanvasStore.getState();
+    return order.map((id) => `${id}:${nodes[id]?.parentId ?? ''}`).join('|');
+  }, [order]);
+  // 只有连线动画依赖生成状态，单独订阅避免影响布局与节点
+  const streamingKey = useCanvasStore((state) =>
+    state.order.filter((id) => state.nodes[id]?.status === 'STREAMING').join('|'),
+  );
 
   const positions = useMemo(() => {
-    const { order, nodes } = useCanvasStore.getState();
-    return computePositions(order, nodes, sizes);
-  }, [layoutKey, sizes]);
+    const { order: ids, nodes } = useCanvasStore.getState();
+    return computePositions(ids, nodes, sizes);
+  }, [structureKey, sizes]);
 
   const rfNodes = useMemo<BoardNode[]>(() => {
-    const { order, nodes } = useCanvasStore.getState();
-    return order
+    const { order: ids, nodes } = useCanvasStore.getState();
+    return ids
       .filter((id) => nodes[id] && positions[id])
       .map((id) => ({
         id,
@@ -61,12 +63,12 @@ function Board({ actions }: { actions: NodeActions }) {
           height: sizes[id] ?? estimateHeight(nodes[id].content),
         },
       }));
-  }, [layoutKey, positions, sizes]);
+  }, [structureKey, positions, sizes]);
 
   const rfEdges = useMemo<Edge[]>(() => {
-    const { order, nodes } = useCanvasStore.getState();
+    const { order: ids, nodes } = useCanvasStore.getState();
     const edges: Edge[] = [];
-    for (const id of order) {
+    for (const id of ids) {
       const node = nodes[id];
       const parentId = node?.parentId;
       if (!node || !parentId || !nodes[parentId]) continue;
@@ -79,7 +81,7 @@ function Board({ actions }: { actions: NodeActions }) {
       });
     }
     return edges;
-  }, [layoutKey]);
+  }, [structureKey, streamingKey]);
 
   useEffect(() => {
     if (!order.length || hasFit.current) return;
@@ -185,7 +187,7 @@ function Board({ actions }: { actions: NodeActions }) {
     // 订阅前已完成测量的节点不会再派发事件，挂载与结构变化时补测一次
     const timers = [window.setTimeout(measureAll, 80), window.setTimeout(measureAll, 500)];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [layoutKey, measureAll]);
+  }, [structureKey, streamingKey, measureAll]);
 
   const handlePaneClick = useCallback(() => {
     useCanvasStore.getState().select(null);
@@ -202,6 +204,8 @@ function Board({ actions }: { actions: NodeActions }) {
         maxZoom={2}
         nodesConnectable={false}
         nodesDraggable={false}
+        // 只渲染视口内的节点，节点数量增长后显著降低渲染与 DOM 压力
+        onlyRenderVisibleElements
         proOptions={{ hideAttribution: true }}
         onNodesChange={handleNodesChange}
         onPaneClick={handlePaneClick}
@@ -221,7 +225,7 @@ function Board({ actions }: { actions: NodeActions }) {
           color="rgba(99, 102, 241, 0.06)"
         />
         <Controls showInteractive={false} />
-        <MiniMap pannable zoomable />
+        {order.length > 0 && order.length <= MINIMAP_MAX_NODES && <MiniMap pannable zoomable />}
       </ReactFlow>
     </NodeActionsContext.Provider>
   );

@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { t } from '../locales';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -30,8 +30,26 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 }
 
 // Markdown 渲染：支持 GFM 表格、代码块高亮与复制
-// 内容未变化时跳过解析，避免选中、缩放等操作触发重复渲染
-function MarkdownView({ markdown }: { markdown: string }) {
+// 流式阶段按 150ms 节流解析，避免每帧重新解析整段 Markdown
+function MarkdownView({ markdown, streaming = false }: { markdown: string; streaming?: boolean }) {
+  const latest = useRef(markdown);
+  const [rendered, setRendered] = useState(markdown);
+
+  useEffect(() => {
+    latest.current = markdown;
+  }, [markdown]);
+
+  useEffect(() => {
+    if (!streaming) return;
+    const timer = window.setInterval(() => setRendered(latest.current), 150);
+    return () => window.clearInterval(timer);
+  }, [streaming]);
+
+  // 生成结束时立即渲染最终内容，避免残留节流中间态
+  useEffect(() => {
+    if (!streaming) setRendered(markdown);
+  }, [markdown, streaming]);
+
   return (
     <div className="markdown-body">
       <ReactMarkdown
@@ -63,7 +81,7 @@ function MarkdownView({ markdown }: { markdown: string }) {
           },
         }}
       >
-        {markdown}
+        {rendered}
       </ReactMarkdown>
     </div>
   );

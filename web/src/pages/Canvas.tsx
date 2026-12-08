@@ -136,7 +136,7 @@ export default function CanvasPage() {
         setModels(modelList);
         setImageModels(imageModelList);
         useCanvasStore.getState().setCanvas(detail.nodes);
-
+        console.log('detail.nodes', detail.nodes);
         const last = detail.nodes[detail.nodes.length - 1];
         if (last) useCanvasStore.getState().select(last.id);
 

@@ -29,6 +29,8 @@ interface StreamEntry {
 interface WaitingItem {
   userId: string;
   subscribers: Set<Subscriber>;
+  // 进入队列的时间，用于统计排队时长
+  enqueuedAt: number;
 }
 
 // 内存中的流式会话表：支持同一节点被多个连接订阅与断线重连
@@ -67,8 +69,24 @@ function releaseSlot(userId: string) {
   else activeByUser.delete(userId);
 }
 
+// 把新连接接到已有生成会话，必要时补发快照或最终结果
+function attachToEntry(entry: StreamEntry, nodeId: string, subscriber: Subscriber) {
+  entry.subscribers.add(subscriber);
+  subscriber.send('snapshot', { content: entry.buffer });
+  if (entry.status === 'done') {
+    subscriber.send('done', { nodeId, content: entry.buffer, status: entry.finalStatus });
+    subscriber.close();
+  }
+}
+
 // 占用并发名额并启动生成
 function startEntry(nodeId: string, userId: string, subscribers: Set<Subscriber>) {
+  // 多标签页或启动恢复同时触发时，复用已经存在的会话，避免重复请求模型
+  const running = entries.get(nodeId);
+  if (running) {
+    for (const subscriber of subscribers) attachToEntry(running, nodeId, subscriber);
+    return;
+  }
   acquireSlot(userId);
   const entry = createEntry(userId, subscribers);
   entries.set(nodeId, entry);
@@ -81,8 +99,20 @@ function sendStatus(subscribers: Iterable<Subscriber>, status: string) {
   }
 }
 
-function enqueue(nodeId: string, userId: string, subscriber: Subscriber) {
-  waiting.set(nodeId, { userId, subscribers: new Set([subscriber]) });
+function enqueue(nodeId: string, userId: string, subscribers: Set<Subscriber>) {
+  // 启动恢复与页面刷新可能同时入队，已在运行或已在排队时不重复添加
+  const running = entries.get(nodeId);
+  if (running) {
+    for (const subscriber of subscribers) attachToEntry(running, nodeId, subscriber);
+    return;
+  }
+  const queued = waiting.get(nodeId);
+  if (queued) {
+    for (const subscriber of subscribers) queued.subscribers.add(subscriber);
+    return;
+  }
+
+  waiting.set(nodeId, { userId, subscribers, enqueuedAt: Date.now() });
   const items = userQueues.get(userId);
   if (items) {
     items.push(nodeId);
@@ -147,9 +177,15 @@ async function pumpQueue() {
     const item = waiting.get(nodeId);
     if (!item) continue;
     waiting.delete(nodeId);
+    // 会话可能已被重连请求提前启动，避免同一节点同时跑两次生成
+    if (entries.has(nodeId)) continue;
 
     // 先占住名额，避免多个生成同时结束推进队列时超限
     acquireSlot(item.userId);
+    const waitMs = Date.now() - item.enqueuedAt;
+    console.info(
+      `[生成队列] 放行 node=${nodeId} user=${item.userId} waitMs=${waitMs} active=${activeTotal}`,
+    );
     await prisma.node
       .update({ where: { id: nodeId }, data: { status: 'PENDING' } })
       .catch(() => undefined);
@@ -287,12 +323,7 @@ export async function joinStream(nodeId: string, subscriber: Subscriber) {
 
   const existing = entries.get(nodeId);
   if (existing) {
-    existing.subscribers.add(subscriber);
-    subscriber.send('snapshot', { content: existing.buffer });
-    if (existing.status === 'done') {
-      subscriber.send('done', { nodeId, content: existing.buffer, status: existing.finalStatus });
-      subscriber.close();
-    }
+    attachToEntry(existing, nodeId, subscriber);
     return;
   }
 
@@ -311,7 +342,7 @@ export async function joinStream(nodeId: string, subscriber: Subscriber) {
     userActive >= env.generationMaxConcurrency ||
     activeTotal >= env.generationGlobalMaxConcurrency
   ) {
-    enqueue(nodeId, userId, subscriber);
+    enqueue(nodeId, userId, new Set([subscriber]));
     await prisma.node
       .update({ where: { id: nodeId }, data: { status: 'QUEUED' } })
       .catch(() => undefined);
@@ -323,7 +354,33 @@ export async function joinStream(nodeId: string, subscriber: Subscriber) {
   startEntry(nodeId, userId, new Set([subscriber]));
 }
 
+// 服务重启后把数据库里未完成的节点重新排入队列，避免任务永久停留在中间态
+// 只恢复最近一个生成超时周期内的任务，防止历史脏数据被意外重新执行
+export async function resumePendingGenerations() {
+  const since = new Date(Date.now() - env.generationTimeoutMs);
+  const nodes = await prisma.node.findMany({
+    where: {
+      role: 'ASSISTANT',
+      status: { in: ['QUEUED', 'PENDING', 'STREAMING'] },
+      updatedAt: { gte: since },
+    },
+    select: { id: true, canvas: { select: { userId: true } } },
+  });
+  if (!nodes.length) return 0;
+
+  for (const node of nodes) {
+    await prisma.node
+      .update({ where: { id: node.id }, data: { status: 'PENDING', error: null } })
+      .catch(() => undefined);
+    enqueue(node.id, node.canvas.userId, new Set());
+  }
+  console.info(`[生成恢复] 重新排队 ${nodes.length} 个未完成任务`);
+  await pumpQueue();
+  return nodes.length;
+}
+
 async function runGeneration(nodeId: string, entry: StreamEntry) {
+  const startedAt = Date.now();
   const broadcast = (event: string, data: unknown) => {
     for (const subscriber of entry.subscribers) {
       subscriber.send(event, data);
@@ -616,6 +673,16 @@ async function runGeneration(nodeId: string, entry: StreamEntry) {
     // 释放该用户与全局的并发名额，并尝试放行排队节点
     releaseSlot(entry.userId);
     void pumpQueue();
+    // 记录生成耗时与最终状态，便于观察排队与上游执行情况
+    const finalStatus =
+      entry.status === 'done'
+        ? entry.finalStatus
+        : entry.abortReason === 'user'
+          ? 'CANCELLED'
+          : 'ERROR';
+    console.info(
+      `[生成统计] node=${nodeId} status=${finalStatus} durationMs=${Date.now() - startedAt}`,
+    );
     // 短暂保留结果，方便重连读取；已被重新生成替换的旧会话不清理新会话
     if (entries.get(nodeId) === entry) {
       const timer = setTimeout(() => entries.delete(nodeId), 30000);
